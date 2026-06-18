@@ -816,9 +816,28 @@ _EMP_TYPE_PATTERNS = [
     (r'\binternship\b|\bstipend\b', 'Internship'),
     (r'\btrainee\b|\btraineeship\b|\bgraduate\s+trainee\b', 'Trainee'),
     (r'\bapprentice\b', 'Apprentice'),
-    (r'\bfixed.?term\b|\bcontract(?:ual)?\b', 'Contract'),
-    (r'\bpart.?time\b', 'Part-time'),
-    (r'\bconsultant\b|\bconsultancy\b|\bfreelance\b', 'Consultant'),
+    # "Contract" must denote the EMPLOYMENT TYPE, not generic legalese. Bare
+    # \bcontract\b matched ordinary clauses ("contract of employment", "terminate
+    # this Contract", "contractual obligations") and mislabeled permanent letters
+    # as Contract. Require a contract-employment phrasing instead.
+    (r'\bfixed.?term\b'
+     r'|\bcontract(?:ual)?\s+(?:employee|employment|appointment|staff|worker|'
+     r'basis|position|role|hire|hiring|tenure)\b'
+     r'|\bon\s+(?:a\s+)?contract\b'
+     r'|\bcontract\s+(?:period|duration|for\s+a\s+period|of\s+\d)\b', 'Contract'),
+    # Bare \bpart-time\b matched moonlighting-prohibition clauses ("any other work
+    # for remuneration (part-time or otherwise)") in full-time letters. Require a
+    # part-time-engagement context.
+    (r'\bpart.?time\s+(?:employee|employment|position|role|basis|'
+     r'appointment|engagement|job|work\s+arrangement)\b'
+     r'|\bon\s+(?:a\s+)?part.?time\b', 'Part-time'),
+    # Like "Contract" above, bare \bconsultant\b matched non-compete legalese
+    # ("regularly retained worker/consultant/agent") in permanent letters. Require
+    # a consultancy-engagement context. "freelance" is unambiguous, keep it bare.
+    (r'\bfreelance\b'
+     r'|\bconsultancy\s+(?:agreement|services|basis|engagement)\b'
+     r'|\b(?:as|engaged|appointed|retained|hired)\s+(?:as\s+)?(?:a\s+)?consultant\b'
+     r'|\bconsultant\s+(?:position|role|agreement|engagement|basis)\b', 'Consultant'),
     (r'\bpermanent\b|\bfull.?time\b|\bregular\s+employment\b', 'Full-time'),
 ]
 
