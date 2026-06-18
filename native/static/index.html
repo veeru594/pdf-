@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OfferVerify · NATIVE (regex-free) · :8004</title>
+<style>
+  :root{--bg:#0e1116;--card:#161b22;--ink:#e6edf3;--mut:#8b949e;--line:#30363d;
+        --accent:#7c5cff;--green:#2ea043;--yellow:#d29922;--red:#da3633;--mono:ui-monospace,Menlo,Consolas,monospace;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Segoe UI,Roboto,sans-serif;}
+  header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+  header .tag{background:var(--accent);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;letter-spacing:.5px}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--mut);font-size:12px;margin-left:auto;font-family:var(--mono)}
+  main{max-width:920px;margin:0 auto;padding:28px 20px}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:46px 20px;text-align:center;
+        background:var(--card);transition:.15s;cursor:pointer}
+  .drop.over{border-color:var(--accent);background:#1b2030}
+  .drop h2{margin:0 0 6px;font-size:18px}
+  .drop p{margin:0;color:var(--mut);font-size:13px}
+  .file{margin-top:14px;font-family:var(--mono);font-size:13px;color:var(--accent)}
+  .btn{margin-top:18px;background:var(--accent);color:#fff;border:0;border-radius:10px;
+       padding:12px 26px;font-size:14px;font-weight:600;cursor:pointer}
+  .btn:disabled{opacity:.5;cursor:default}
+  .status{margin-top:16px;color:var(--mut);font-size:13px;min-height:18px}
+  /* result */
+  #result{margin-top:26px;display:none}
+  .verdict{display:flex;align-items:center;gap:18px;background:var(--card);border:1px solid var(--line);
+           border-radius:14px;padding:20px 24px}
+  .score{font-size:46px;font-weight:800;font-family:var(--mono);line-height:1}
+  .score small{font-size:16px;color:var(--mut);font-weight:500}
+  .badge{padding:6px 14px;border-radius:8px;font-weight:700;font-size:14px}
+  .v-green{background:rgba(46,160,67,.15);color:#3fb950;border:1px solid var(--green)}
+  .v-yellow{background:rgba(210,153,34,.15);color:#e3b341;border:1px solid var(--yellow)}
+  .v-red{background:rgba(218,54,51,.15);color:#f85149;border:1px solid var(--red)}
+  .summary{color:var(--mut);font-size:13px;margin-left:auto;max-width:380px;text-align:right}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  .pillar{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+  .pillar .top{display:flex;justify-content:space-between;font-size:13px}
+  .pillar .nm{color:var(--ink);font-weight:600;text-transform:capitalize}
+  .pillar .sc{font-family:var(--mono);color:var(--mut)}
+  .bar{height:5px;background:#222a35;border-radius:3px;margin-top:8px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--accent)}
+  .pillar .rz{color:var(--mut);font-size:11px;margin-top:7px;line-height:1.4}
+  .gate{margin-top:16px;background:rgba(218,54,51,.08);border:1px solid var(--red);
+        border-radius:10px;padding:12px 16px;font-size:13px;color:#f85149}
+  .flags{margin-top:16px}
+  .flag{display:flex;gap:10px;padding:9px 12px;border-radius:8px;font-size:12.5px;margin-bottom:6px;background:var(--card);border:1px solid var(--line)}
+  .flag.red{border-left:3px solid var(--red)} .flag.yellow{border-left:3px solid var(--yellow)} .flag.green{border-left:3px solid var(--green)}
+  .flag b{display:block;margin-bottom:2px}
+  .meta{margin-top:18px;font-family:var(--mono);font-size:12px;color:var(--mut);
+        background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;line-height:1.7}
+  .meta a{color:var(--accent)}
+  .meta .k{color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <span class="tag">NATIVE</span>
+  <h1>OfferVerify — regex-free pipeline</h1>
+  <span class="sub" id="hsub">Claude extracts + scores · :8004</span>
+</header>
+
+<main>
+  <div class="drop" id="drop">
+    <h2>Drop an offer-letter PDF</h2>
+    <p>or click to choose a file — analyzed by Claude directly (no regex), same rules & score parameters</p>
+    <div class="file" id="fname"></div>
+    <button class="btn" id="go" disabled>Analyze letter</button>
+    <div class="status" id="status"></div>
+    <input type="file" id="input" accept="application/pdf" hidden>
+  </div>
+
+  <section id="result">
+    <div class="verdict">
+      <div class="score" id="score">--<small>/100</small></div>
+      <div class="badge" id="badge">—</div>
+      <div class="summary" id="summary"></div>
+    </div>
+    <div class="gate" id="gate" style="display:none"></div>
+    <div class="grid" id="pillars"></div>
+    <div class="flags" id="flags"></div>
+    <div class="meta" id="meta"></div>
+  </section>
+</main>
+
+<script>
+const PILLARS=[["image_tampering","Image"],["signature_tampering","Signature"],["text_tampering","Text"],
+  ["date_tampering","Date"],["salary_details","Salary"],["grammar_errors","Grammar"],
+  ["hr_signature_details","HR / Signature"],["company_details","Company"],["company_online","Online presence"]];
+const $=id=>document.getElementById(id);
+let file=null;
+
+const drop=$("drop"), input=$("input");
+drop.addEventListener("click",e=>{ if(e.target.id!=="go") input.click(); });
+input.addEventListener("change",()=>setFile(input.files[0]));
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>{ if(e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+function setFile(f){ if(!f) return; file=f; $("fname").textContent=f.name; $("go").disabled=false; }
+
+$("go").addEventListener("click",async()=>{
+  if(!file) return;
+  $("go").disabled=true; $("status").textContent="Uploading + analyzing (one Claude call)…";
+  $("result").style.display="none";
+  const fd=new FormData(); fd.append("file",file);
+  const t0=performance.now();
+  try{
+    const r=await fetch("/analyze",{method:"POST",body:fd});
+    const data=await r.json();
+    if(!r.ok){ $("status").textContent="Error: "+(data.detail||r.status); $("go").disabled=false; return; }
+    render(data, ((performance.now()-t0)/1000).toFixed(1));
+    $("status").textContent="";
+  }catch(err){ $("status").textContent="Failed: "+err; }
+  $("go").disabled=false;
+});
+
+function render(d, secs){
+  const col={green:"v-green",yellow:"v-yellow",red:"v-red"}[d.verdict_color]||"v-yellow";
+  $("score").innerHTML=d.overall_score+'<small>/100</small>';
+  const b=$("badge"); b.className="badge "+col; b.textContent=d.verdict;
+  $("summary").textContent=d.summary||"";
+  const g=$("gate");
+  if(d.hard_gate_triggered){ g.style.display="block"; g.textContent="⚠ "+d.hard_gate_reason; } else g.style.display="none";
+
+  $("pillars").innerHTML=PILLARS.map(([k,label])=>{
+    const p=d.score_breakdown[k]; const pct=p.max?Math.round(p.score/p.max*100):0;
+    return `<div class="pillar"><div class="top"><span class="nm">${label}</span>
+      <span class="sc">${(+p.score).toFixed(0)}/${p.max}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="rz">${(p.reasoning||"").slice(0,140)}</div></div>`;
+  }).join("");
+
+  $("flags").innerHTML=(d.flags||[]).map(f=>
+    `<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":"✓"}</span>
+      <div><b>${f.title}</b>${f.detail||""}</div></div>`).join("");
+
+  const ls=d.letter_summary||{};
+  $("meta").innerHTML=
+    `<span class="k">company</span> ${esc(ls.company_name)} &nbsp; <span class="k">type</span> ${esc(ls.employment_type)} &nbsp; <span class="k">phone</span> ${esc(ls.company_domain)||esc(ls.company_email)||"—"}<br>`+
+    `<span class="k">candidate</span> ${esc(ls.candidate_name)} &nbsp; <span class="k">role</span> ${esc(ls.job_title)}<br>`+
+    `<span class="k">offer→join</span> ${esc(ls.offer_date)} → ${esc(ls.joining_date)} &nbsp; <span class="k">CTC</span> ${esc(ls.ctc_annual)}<br>`+
+    `<span class="k">action</span> ${esc(d.recommended_action)} &nbsp; <span class="k">time</span> ${secs}s`+
+    (d.report_url?` &nbsp; · &nbsp; <a href="${d.report_url}" target="_blank">open full report ↗</a>`:"");
+  $("result").style.display="block";
+}
+function esc(v){ if(v===null||v===undefined||v==="") return "—"; return String(v).replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c])); }
+</script>
+</body>
+</html>
