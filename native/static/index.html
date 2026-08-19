@@ -3,149 +3,292 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OfferVerify · NATIVE (regex-free) · :8004</title>
+<title>OfferVerify — Offer Letter Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#0e1116;--card:#161b22;--ink:#e6edf3;--mut:#8b949e;--line:#30363d;
-        --accent:#7c5cff;--green:#2ea043;--yellow:#d29922;--red:#da3633;--mono:ui-monospace,Menlo,Consolas,monospace;}
+  :root{
+    --bg:#f7f7fb; --ink:#16181f; --mut:#6e7280; --soft:#9aa0ab;
+    --card:#ffffff; --line:#ebecf2; --field:#fbfbfe;
+    --accent:#5b50f0; --accent2:#8b7bff; --accent-d:#473dd6;
+    --green:#138a5a; --yellow:#a9750a; --red:#d23b3b;
+    --ui:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    --display:"Space Grotesk",var(--ui);
+    --shadow:0 1px 2px #16181f08, 0 12px 34px -18px #16181f33;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Segoe UI,Roboto,sans-serif;}
-  header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
-  header .tag{background:var(--accent);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;letter-spacing:.5px}
-  header h1{font-size:16px;margin:0;font-weight:600}
-  header .sub{color:var(--mut);font-size:12px;margin-left:auto;font-family:var(--mono)}
-  main{max-width:920px;margin:0 auto;padding:28px 20px}
-  .drop{border:2px dashed var(--line);border-radius:14px;padding:46px 20px;text-align:center;
-        background:var(--card);transition:.15s;cursor:pointer}
-  .drop.over{border-color:var(--accent);background:#1b2030}
-  .drop h2{margin:0 0 6px;font-size:18px}
-  .drop p{margin:0;color:var(--mut);font-size:13px}
-  .file{margin-top:14px;font-family:var(--mono);font-size:13px;color:var(--accent)}
-  .btn{margin-top:18px;background:var(--accent);color:#fff;border:0;border-radius:10px;
-       padding:12px 26px;font-size:14px;font-weight:600;cursor:pointer}
-  .btn:disabled{opacity:.5;cursor:default}
-  .status{margin-top:16px;color:var(--mut);font-size:13px;min-height:18px}
-  /* result */
-  #result{margin-top:26px;display:none}
-  .verdict{display:flex;align-items:center;gap:18px;background:var(--card);border:1px solid var(--line);
-           border-radius:14px;padding:20px 24px}
-  .score{font-size:46px;font-weight:800;font-family:var(--mono);line-height:1}
-  .score small{font-size:16px;color:var(--mut);font-weight:500}
-  .badge{padding:6px 14px;border-radius:8px;font-weight:700;font-size:14px}
-  .v-green{background:rgba(46,160,67,.15);color:#3fb950;border:1px solid var(--green)}
-  .v-yellow{background:rgba(210,153,34,.15);color:#e3b341;border:1px solid var(--yellow)}
-  .v-red{background:rgba(218,54,51,.15);color:#f85149;border:1px solid var(--red)}
-  .summary{color:var(--mut);font-size:13px;margin-left:auto;max-width:380px;text-align:right}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
-  .pillar{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
-  .pillar .top{display:flex;justify-content:space-between;font-size:13px}
-  .pillar .nm{color:var(--ink);font-weight:600;text-transform:capitalize}
-  .pillar .sc{font-family:var(--mono);color:var(--mut)}
-  .bar{height:5px;background:#222a35;border-radius:3px;margin-top:8px;overflow:hidden}
-  .bar>i{display:block;height:100%;background:var(--accent)}
-  .pillar .rz{color:var(--mut);font-size:11px;margin-top:7px;line-height:1.4}
-  .gate{margin-top:16px;background:rgba(218,54,51,.08);border:1px solid var(--red);
-        border-radius:10px;padding:12px 16px;font-size:13px;color:#f85149}
-  .flags{margin-top:16px}
-  .flag{display:flex;gap:10px;padding:9px 12px;border-radius:8px;font-size:12.5px;margin-bottom:6px;background:var(--card);border:1px solid var(--line)}
-  .flag.red{border-left:3px solid var(--red)} .flag.yellow{border-left:3px solid var(--yellow)} .flag.green{border-left:3px solid var(--green)}
-  .flag b{display:block;margin-bottom:2px}
-  .meta{margin-top:18px;font-family:var(--mono);font-size:12px;color:var(--mut);
-        background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;line-height:1.7}
-  .meta a{color:var(--accent)}
-  .meta .k{color:var(--ink)}
+  html,body{margin:0;min-height:100%}
+  body{font-family:var(--ui);color:var(--ink);font-size:15px;line-height:1.55;
+    background:radial-gradient(640px 360px at 18% -8%,#6d5bff14,transparent 60%),
+               radial-gradient(700px 420px at 100% 0%,#18c0c014,transparent 55%),var(--bg);
+    background-attachment:fixed;}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;
+    background-image:radial-gradient(#16181f 0.6px,transparent 0.6px);background-size:22px 22px;opacity:.025;}
+  a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+
+  .stage{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 18px}
+  body.reported .stage{justify-content:flex-start;padding-top:30px}
+
+  /* ── hero + input (input view) ── */
+  .hero{text-align:center;margin-bottom:26px}
+  .wordmark{font-family:var(--display);font-weight:700;font-size:clamp(40px,7.5vw,64px);
+            letter-spacing:-2px;line-height:1;color:var(--ink);display:inline-flex;perspective:600px}
+  .wordmark .w1{animation:wmL 1.05s cubic-bezier(.16,1,.3,1) both}
+  .wordmark .w2{animation:wmR 1.05s cubic-bezier(.16,1,.3,1) both}
+  .wordmark .key{font-size:1.18em;background:linear-gradient(135deg,#5b50f0,#8b7bff 60%,#18c0c0);
+                 -webkit-background-clip:text;background-clip:text;color:transparent;animation:keyGlow 1.4s 1s ease-out both}
+  @keyframes wmL{0%{opacity:0;transform:translateX(-70px) rotateY(28deg);letter-spacing:16px;filter:blur(9px)}100%{opacity:1;transform:none;letter-spacing:-2px;filter:none}}
+  @keyframes wmR{0%{opacity:0;transform:translateX(70px) rotateY(-28deg);letter-spacing:16px;filter:blur(9px)}100%{opacity:1;transform:none;letter-spacing:-2px;filter:none}}
+  @keyframes keyGlow{0%{filter:drop-shadow(0 0 0 #5b50f000)}40%{filter:drop-shadow(0 4px 16px #5b50f099)}100%{filter:drop-shadow(0 2px 6px #5b50f033)}}
+  .hero .tag{margin-top:12px;color:var(--mut);font-size:14.5px;animation:fadeUp .8s .55s both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .card{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:8px}
+  .drop{border:1.5px dashed #d3d6e2;border-radius:15px;background:var(--field);padding:46px 22px;text-align:center;cursor:pointer;transition:.18s}
+  .drop:hover{border-color:var(--accent2);background:#f6f5ff}
+  .drop.over{border-color:var(--accent);background:#f1efff;transform:scale(.995)}
+  .drop .ic{width:52px;height:52px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,#efeefe,#e7e4ff);border-radius:14px;color:var(--accent)}
+  .drop .big{font-family:var(--display);font-size:18px;font-weight:600}
+  .drop .sm{color:var(--mut);font-size:13.5px;margin-top:4px}
+  .file{margin-top:14px;display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-weight:600;font-size:14px;background:#f1efff;border:1px solid #e2deff;border-radius:9px;padding:6px 12px}
+  .actions{padding:14px 14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .hint{color:var(--red);font-size:13px}
+  .note{color:var(--soft);font-size:12px;margin-top:18px;text-align:center;max-width:480px}
+
+  .btn{font-family:var(--ui);font-size:15px;font-weight:600;border:0;cursor:pointer;color:#fff;
+       background:linear-gradient(140deg,#5b50f0,#6f60f6);border-radius:11px;padding:11px 22px;
+       box-shadow:0 8px 20px -8px #5b50f0aa;transition:.15s;display:inline-flex;align-items:center;gap:9px;text-decoration:none}
+  .btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px -8px #5b50f0aa}
+  .btn:disabled{opacity:.4;cursor:default;box-shadow:none}
+  .btn.ghost{background:#f1f2f7;color:var(--ink);box-shadow:none}
+
+  /* ── report view ── */
+  .topbar{display:none}
+  body.reported .topbar{display:flex;align-items:center;gap:14px;width:min(1160px,100%);margin-bottom:18px}
+  body.reported .hero,body.reported .card,body.reported .note{display:none}
+  .tb-mark{font-family:var(--display);font-weight:700;font-size:21px;letter-spacing:-.5px}
+  .tb-mark .key{background:linear-gradient(135deg,#5b50f0,#18c0c0);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .tb-file{color:var(--mut);font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  #result{width:min(1160px,100%);display:none}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:26px}
+  .rhead{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .score{font-family:var(--display);font-size:50px;font-weight:700;letter-spacing:-1.5px;line-height:1}
+  .score small{font-family:var(--ui);font-size:16px;color:var(--soft);font-weight:500}
+  .badge{padding:8px 16px;border-radius:11px;font-weight:600;font-size:15px;font-family:var(--display)}
+  .b-green{color:var(--green);background:#138a5a14}.b-yellow{color:var(--yellow);background:#a9750a16}.b-red{color:var(--red);background:#d23b3b14}
+  .sp{flex:1}
+  .rsummary{margin:16px 0 0;color:var(--mut);font-size:14.5px;line-height:1.65;max-width:900px}
+  .gate{margin-top:16px;background:#d23b3b0c;border:1px solid #f0cccc;border-radius:12px;padding:13px 16px;color:#b53232;font-size:13.5px}
+
+  .sechead{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.3px;text-transform:uppercase;color:var(--soft);margin:24px 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .pill{background:var(--field);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+  .pill .t{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+  .pill .sc{color:var(--soft)}
+  .bar{height:6px;background:#eceef4;border-radius:4px;margin-top:9px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .pill .rz{color:var(--mut);font-size:12px;margin-top:8px;line-height:1.5}
+
+  .rbottom{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .flag{display:flex;gap:10px;padding:11px 14px;border-radius:11px;font-size:13px;margin-bottom:7px;background:var(--field);border:1px solid var(--line)}
+  .flag.red{border-left:4px solid var(--red)}.flag.yellow{border-left:4px solid var(--yellow)}.flag.green{border-left:4px solid var(--green)}
+  .flag b{display:block}
+  .meta{font-size:13.5px;background:var(--field);border:1px solid var(--line);border-radius:13px;padding:16px 18px;line-height:2}
+  .meta .k{color:var(--soft);display:inline-block;min-width:96px}
+  .meta .row{display:flex;gap:10px}.meta .v{font-weight:500}
+
+  @media(max-width:880px){.grid{grid-template-columns:1fr 1fr}.rbottom{grid-template-columns:1fr;gap:8px}}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}}
+
+  /* ── history view ── */
+  body.history .hero,body.history .card,body.history .note{display:none}
+  #history{display:none;width:min(860px,100%)}
+  body.history #history{display:block}
+  .hist-row{display:flex;align-items:center;gap:14px;padding:13px 4px;border-bottom:1px solid var(--line)}
+  .hist-row:last-child{border-bottom:0}
+  .hist-file{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+  .hist-date{color:var(--soft);font-size:12.5px;white-space:nowrap}
+  .hist-score{font-family:var(--display);font-weight:600;font-size:14px;color:var(--mut);white-space:nowrap}
+  .hist-badge{padding:4px 10px;border-radius:8px;font-weight:600;font-size:12px;white-space:nowrap}
+  .hist-links a{font-size:12.5px;margin-left:10px;white-space:nowrap}
+  .hist-empty{color:var(--soft);font-size:13.5px;padding:20px 4px;text-align:center}
+
+  /* ── loader ── */
+  #loader{position:fixed;inset:0;background:#f7f7fbf2;backdrop-filter:blur(3px);display:none;z-index:50}
+  #loader.on{display:flex;align-items:center;justify-content:center}
+  .loadcard{text-align:center;width:min(440px,88vw)}
+  .bubble{display:inline-block;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:15px;padding:11px 20px;font-family:var(--display);font-weight:600;font-size:18px;position:relative;margin-bottom:22px}
+  .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%) rotate(45deg);width:13px;height:13px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .lsub{margin-top:24px;color:var(--mut);font-size:13px}
+  .lbar{margin-top:22px;height:5px;background:#e6e8f1;border-radius:4px;overflow:hidden}
+  .lbar>i{display:block;height:100%;width:32%;border-radius:4px;background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent);animation:slide 1.1s linear infinite}
+  @keyframes slide{from{transform:translateX(-120%)}to{transform:translateX(420%)}}
 </style>
 </head>
 <body>
-<header>
-  <span class="tag">NATIVE</span>
-  <h1>OfferVerify — regex-free pipeline</h1>
-  <span class="sub" id="hsub">Claude extracts + scores · :8004</span>
-</header>
+<div class="stage">
+  <!-- input view -->
+  <div class="hero">
+    <div class="wordmark"><span class="w1"><span class="key">O</span>ffer</span><span class="w2"><span class="key">V</span>erify</span></div>
+    <div class="tag">Is this offer letter genuine?</div>
+    <div class="tag" style="margin-top:6px"><a href="#" id="viewHistory">View past checks →</a></div>
+  </div>
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z"/><path d="M12 17v-6"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg></div>
+      <div class="big">Drop your offer letter here</div>
+      <div class="sm">or click to browse — PDF only</div>
+      <div class="file" id="fname" style="display:none"></div>
+      <input type="file" id="input" accept="application/pdf" hidden>
+    </div>
+    <div class="actions">
+      <button class="btn" id="go" disabled>Check this letter
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
+      <span class="hint" id="hint"></span>
+    </div>
+  </div>
+  <div class="note">Automated authenticity assessment — a decision aid, not a verdict. Please verify any flagged items before acting.</div>
 
-<main>
-  <div class="drop" id="drop">
-    <h2>Drop an offer-letter PDF</h2>
-    <p>or click to choose a file — analyzed by Claude directly (no regex), same rules & score parameters</p>
-    <div class="file" id="fname"></div>
-    <button class="btn" id="go" disabled>Analyze letter</button>
-    <div class="status" id="status"></div>
-    <input type="file" id="input" accept="application/pdf" hidden>
+  <!-- report view -->
+  <div class="topbar">
+    <span class="tb-mark"><span class="key">O</span>ffer<span class="key">V</span>erify</span>
+    <span class="tb-file" id="tbfile"></span>
+    <button class="btn ghost" id="again">↺ Analyze another</button>
   </div>
 
   <section id="result">
-    <div class="verdict">
-      <div class="score" id="score">--<small>/100</small></div>
-      <div class="badge" id="badge">—</div>
-      <div class="summary" id="summary"></div>
+    <div class="panel">
+      <div class="rhead">
+        <div class="score" id="score">--<small>/100</small></div>
+        <div class="badge" id="badge">—</div>
+        <div class="sp"></div>
+        <a class="btn" id="dlpdf" download>⤓ Download PDF</a>
+        <a class="btn ghost" id="openhtml" target="_blank">View full report</a>
+      </div>
+      <p class="rsummary" id="vsum"></p>
+      <div class="gate" id="gate" style="display:none"></div>
+
+      <div class="sechead">9-point breakdown</div>
+      <div class="grid" id="pillars"></div>
+
+      <div class="rbottom">
+        <div><div class="sechead">Flags</div><div id="flags"></div></div>
+        <div><div class="sechead">Extracted details</div><div class="meta" id="meta"></div></div>
+      </div>
     </div>
-    <div class="gate" id="gate" style="display:none"></div>
-    <div class="grid" id="pillars"></div>
-    <div class="flags" id="flags"></div>
-    <div class="meta" id="meta"></div>
   </section>
-</main>
+
+  <!-- history view -->
+  <section id="history">
+    <div class="panel">
+      <div class="rhead">
+        <div class="sechead" style="margin:0">Past checks</div>
+        <div class="sp"></div>
+        <button class="btn ghost" id="backFromHistory">← New check</button>
+      </div>
+      <div id="histList" style="margin-top:14px"></div>
+    </div>
+  </section>
+</div>
+
+<!-- loader -->
+<div id="loader"><div class="loadcard">
+  <div class="bubble" id="lmsg">verifying…</div>
+  <div class="lsub">This usually takes about a minute. Hang tight.</div>
+  <div class="lbar"><i></i></div>
+</div></div>
 
 <script>
-const PILLARS=[["image_tampering","Image"],["signature_tampering","Signature"],["text_tampering","Text"],
-  ["date_tampering","Date"],["salary_details","Salary"],["grammar_errors","Grammar"],
-  ["hr_signature_details","HR / Signature"],["company_details","Company"],["company_online","Online presence"]];
 const $=id=>document.getElementById(id);
 let file=null;
-
 const drop=$("drop"), input=$("input");
-drop.addEventListener("click",e=>{ if(e.target.id!=="go") input.click(); });
-input.addEventListener("change",()=>setFile(input.files[0]));
+drop.onclick=e=>{ if(e.target.tagName!=="A") input.click(); };
+input.onchange=()=>pick(input.files[0]);
 ["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
-drop.addEventListener("drop",e=>{ if(e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
-function setFile(f){ if(!f) return; file=f; $("fname").textContent=f.name; $("go").disabled=false; }
+drop.addEventListener("drop",e=>{ if(e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+function pick(f){ if(!f) return; file=f; const el=$("fname"); el.style.display="inline-flex"; el.textContent="📎 "+f.name; $("go").disabled=false; $("hint").textContent=""; }
 
-$("go").addEventListener("click",async()=>{
+$("again").onclick=()=>{ document.body.classList.remove("reported"); $("result").style.display="none";
+  file=null; $("fname").style.display="none"; $("go").disabled=true; window.scrollTo({top:0,behavior:"smooth"}); };
+
+// loader
+const MSGS=["Reading your offer letter…","Pulling out the key details…","Checking the company online…","Verifying the dates & salary…","Looking for any tampering…","Cross-checking everything…","Putting your report together…","Almost done — hang tight 🙌"];
+let msgTimer=null;
+function startLoader(){ $("loader").classList.add("on"); $("lmsg").textContent=MSGS[0];
+  let mi=0; msgTimer=setInterval(()=>{mi=Math.min(mi+1,MSGS.length-1);$("lmsg").textContent=MSGS[mi];},1900); }
+function stopLoader(){ clearInterval(msgTimer); $("loader").classList.remove("on"); }
+
+$("go").onclick=async()=>{
   if(!file) return;
-  $("go").disabled=true; $("status").textContent="Uploading + analyzing (one Claude call)…";
-  $("result").style.display="none";
+  $("go").disabled=true; startLoader();
   const fd=new FormData(); fd.append("file",file);
-  const t0=performance.now();
   try{
-    const r=await fetch("/analyze",{method:"POST",body:fd});
-    const data=await r.json();
-    if(!r.ok){ $("status").textContent="Error: "+(data.detail||r.status); $("go").disabled=false; return; }
-    render(data, ((performance.now()-t0)/1000).toFixed(1));
-    $("status").textContent="";
-  }catch(err){ $("status").textContent="Failed: "+err; }
-  $("go").disabled=false;
-});
+    const r=await fetch("/analyze",{method:"POST",body:fd}); const d=await r.json();
+    if(!r.ok){ $("hint").textContent="Couldn't process this file: "+(d.detail||r.status); }
+    else { render(d); }
+  }catch(err){ $("hint").textContent="Something went wrong: "+err; }
+  stopLoader(); $("go").disabled=false;
+};
 
-function render(d, secs){
-  const col={green:"v-green",yellow:"v-yellow",red:"v-red"}[d.verdict_color]||"v-yellow";
+const PILL=[["image_tampering","Image"],["signature_tampering","Signature"],["text_tampering","Text"],
+  ["date_tampering","Dates"],["salary_details","Salary"],["grammar_errors","Language & terms"],
+  ["hr_signature_details","HR / Sign-off"],["company_details","Company"],["company_online","Online presence"]];
+function esc(v){return (v===null||v===undefined||v==="")?"—":String(v).replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));}
+function render(d){
+  document.body.classList.add("reported");
+  $("tbfile").textContent=file? "📎 "+file.name : "";
+  const col={green:"b-green",yellow:"b-yellow",red:"b-red"}[d.verdict_color]||"b-yellow";
   $("score").innerHTML=d.overall_score+'<small>/100</small>';
   const b=$("badge"); b.className="badge "+col; b.textContent=d.verdict;
-  $("summary").textContent=d.summary||"";
+  $("vsum").textContent=d.summary||"";
   const g=$("gate");
   if(d.hard_gate_triggered){ g.style.display="block"; g.textContent="⚠ "+d.hard_gate_reason; } else g.style.display="none";
-
-  $("pillars").innerHTML=PILLARS.map(([k,label])=>{
-    const p=d.score_breakdown[k]; const pct=p.max?Math.round(p.score/p.max*100):0;
-    return `<div class="pillar"><div class="top"><span class="nm">${label}</span>
-      <span class="sc">${(+p.score).toFixed(0)}/${p.max}</span></div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="rz">${(p.reasoning||"").slice(0,140)}</div></div>`;
-  }).join("");
-
-  $("flags").innerHTML=(d.flags||[]).map(f=>
-    `<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":"✓"}</span>
-      <div><b>${f.title}</b>${f.detail||""}</div></div>`).join("");
-
+  $("pillars").innerHTML=PILL.map(([k,l])=>{const p=d.score_breakdown[k];const pct=p.max?Math.round(p.score/p.max*100):0;
+    return `<div class="pill"><div class="t"><span>${l}</span><span class="sc">${(+p.score).toFixed(0)}/${p.max}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div><div class="rz">${esc(p.reasoning||"")}</div></div>`;}).join("");
+  const flags=(d.flags||[]);
+  $("flags").innerHTML=flags.length? flags.map(f=>`<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":"✓"}</span>
+    <div><b>${esc(f.title)}</b>${esc(f.detail)}</div></div>`).join("") : '<div style="color:var(--soft);font-size:13px">No flags raised.</div>';
   const ls=d.letter_summary||{};
-  $("meta").innerHTML=
-    `<span class="k">company</span> ${esc(ls.company_name)} &nbsp; <span class="k">type</span> ${esc(ls.employment_type)} &nbsp; <span class="k">phone</span> ${esc(ls.company_domain)||esc(ls.company_email)||"—"}<br>`+
-    `<span class="k">candidate</span> ${esc(ls.candidate_name)} &nbsp; <span class="k">role</span> ${esc(ls.job_title)}<br>`+
-    `<span class="k">offer→join</span> ${esc(ls.offer_date)} → ${esc(ls.joining_date)} &nbsp; <span class="k">CTC</span> ${esc(ls.ctc_annual)}<br>`+
-    `<span class="k">action</span> ${esc(d.recommended_action)} &nbsp; <span class="k">time</span> ${secs}s`+
-    (d.report_url?` &nbsp; · &nbsp; <a href="${d.report_url}" target="_blank">open full report ↗</a>`:"");
+  const row=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`;
+  $("meta").innerHTML=row("Company",ls.company_name)+row("CIN / GST",ls.company_cin)+row("Candidate",ls.candidate_name)
+    +row("Role",ls.job_title)+row("Type",ls.employment_type)+row("Offer → Join",`${esc(ls.offer_date)} → ${esc(ls.joining_date)}`)
+    +row("CTC (annual)",ls.ctc_annual)+row("HR",`${esc(ls.hr_name)} · ${esc(ls.hr_designation)}`);
+  $("dlpdf").style.display=d.report_pdf_url?"":"none"; if(d.report_pdf_url)$("dlpdf").href=d.report_pdf_url;
+  $("openhtml").style.display=d.report_url?"":"none"; if(d.report_url)$("openhtml").href=d.report_url;
   $("result").style.display="block";
+  window.scrollTo({top:0,behavior:"smooth"});
 }
-function esc(v){ if(v===null||v===undefined||v==="") return "—"; return String(v).replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c])); }
+
+// history
+const VBADGE={LEGITIMATE:"b-green","MANUAL REVIEW":"b-yellow",SUSPICIOUS:"b-red"};
+$("viewHistory").onclick=async(e)=>{
+  e.preventDefault();
+  document.body.classList.add("history");
+  const list=$("histList"); list.innerHTML='<div class="hist-empty">Loading…</div>';
+  try{
+    const r=await fetch("/history"); const d=await r.json();
+    const items=d.items||[];
+    list.innerHTML=items.length? items.map(it=>{
+      const dt=it.created_at? new Date(it.created_at).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}) : "";
+      const badge=VBADGE[it.verdict]||"b-yellow";
+      return `<div class="hist-row">
+        <span class="hist-file">${esc(it.file_name)}</span>
+        <span class="hist-date">${esc(dt)}</span>
+        <span class="hist-score">${esc(it.overall_score)}/100</span>
+        <span class="hist-badge ${badge}">${esc(it.verdict)}</span>
+        <span class="hist-links">
+          ${it.report_html_path?`<a href="${it.report_html_path}" target="_blank">View</a>`:""}
+          ${it.report_pdf_path?`<a href="${it.report_pdf_path}" target="_blank">PDF</a>`:""}
+        </span>
+      </div>`;
+    }).join("") : '<div class="hist-empty">No past checks yet — or history isn\'t configured on this deployment.</div>';
+  }catch(err){ list.innerHTML='<div class="hist-empty">Could not load history: '+err+'</div>'; }
+};
+$("backFromHistory").onclick=()=>{ document.body.classList.remove("history"); };
 </script>
 </body>
 </html>

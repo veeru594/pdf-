@@ -13,11 +13,11 @@ Usage:
 Env:
   NATIVE_MODEL=claude-opus-4-8   # frontier (default = .env claude_model, Sonnet 4.6)
 """
-import sys, time, json, logging
+import sys, time, logging
 from pathlib import Path
 
-# allow `python native/run_native.py` from the project root
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# self-contained: native/ carries its own app/ copy, no root dependency
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.pdf_reader import read_pdf
 from app.ai_client import analyze_images
@@ -25,7 +25,7 @@ from app.checker import check_domain, check_company_online
 from app.rules import (
     compute_date_logic, compute_salary_math, compute_completeness, compute_final_score,
 )
-from native.native_scorer import score_native, NATIVE_MODEL
+from native_scorer import score_native, NATIVE_MODEL
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -51,7 +51,7 @@ def run_one(path: str) -> dict:
     raw = read_pdf(data)
     if not raw.full_text.strip():
         raise ValueError("No text layer — scanned image PDF (out of scope for this A/B).")
-    from native.native_prep import prepare_native
+    from native_prep import prepare_native
     prepare_native(data, raw)  # FIX 1 footer dedup + FIX 2 placeholder exclusions
 
     # ── THE ONE CALL: extraction + 8-pillar scoring ──
