@@ -152,6 +152,17 @@ def history(limit: int = 50, offset: int = 0):
     return {"items": supabase_db.list_analyses(limit=limit, offset=offset)}
 
 
+@app.get("/report/{report_id}.html")
+def report_html(report_id: str):
+    """Re-serves a Supabase-stored HTML report with the real Content-Type —
+    see db.fetch_report_html for why this proxy exists (Supabase forces
+    text/plain on stored HTML at every endpoint, public or authenticated)."""
+    body = supabase_db.fetch_report_html(report_id)
+    if body is None:
+        raise HTTPException(404, "Report not found")
+    return Response(content=body, media_type="text/html; charset=utf-8")
+
+
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

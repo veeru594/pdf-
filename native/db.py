@@ -16,6 +16,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+import requests
 from dotenv import load_dotenv
 
 from app.models import AnalysisResult
@@ -45,6 +46,28 @@ def _get_client():
     return _client
 
 
+def _upload_raw(path: str, data: bytes, content_type: str) -> str:
+    """Direct REST upload, bypassing storage3's upload() — that client (as of
+    2.31.0) doesn't reliably pass content-type through for bytes payloads,
+    so every file lands as text/plain regardless of what's requested (verified
+    directly against the API). The request's own Content-Type header IS
+    honoured by Supabase's Storage API for a raw-body upload, so this works.
+    Returns the public URL."""
+    url = f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{path}"
+    resp = requests.post(
+        url, data=data,
+        headers={
+            "Authorization": f"Bearer {SUPABASE_KEY}",
+            "apikey": SUPABASE_KEY,
+            "Content-Type": content_type,
+            "x-upsert": "true",
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return f"{SUPABASE_URL}/storage/v1/object/public/{BUCKET}/{path}"
+
+
 def save_analysis(result: AnalysisResult, file_name: str, html: str, pdf_bytes: bytes,
                    usage: Optional[dict] = None) -> dict:
     """Upload the HTML+PDF report to Storage and insert one analyses row.
@@ -59,12 +82,17 @@ def save_analysis(result: AnalysisResult, file_name: str, html: str, pdf_bytes: 
     html_path = f"{row_id}.html"
     pdf_path = f"{row_id}.pdf"
     try:
-        client.storage.from_(BUCKET).upload(
-            html_path, html.encode("utf-8"), {"content-type": "text/html"})
-        client.storage.from_(BUCKET).upload(
-            pdf_path, pdf_bytes, {"content-type": "application/pdf"})
-        report_url = client.storage.from_(BUCKET).get_public_url(html_path)
-        report_pdf_url = client.storage.from_(BUCKET).get_public_url(pdf_path)
+        _upload_raw(html_path, html.encode("utf-8"), "text/html; charset=utf-8")
+        report_pdf_url = _upload_raw(pdf_path, pdf_bytes, "application/pdf")
+        # HTML is served through native's own /report/{id}.html, not Supabase's
+        # public URL directly — Supabase forces Content-Type: text/plain on any
+        # object it detects as HTML (anti-XSS: a public bucket must not be usable
+        # to host attacker HTML that executes under Supabase's own domain). The
+        # bytes stored are correct; only the served header is overridden, on
+        # every endpoint, authenticated or not (verified directly against the
+        # API). Our own backend built + HTML-escaped this content, so it can
+        # legitimately re-serve it with the real content-type.
+        report_url = f"/report/{row_id}.html"
 
         client.table("analyses").insert({
             "id": row_id,
@@ -92,6 +120,24 @@ def save_analysis(result: AnalysisResult, file_name: str, html: str, pdf_bytes: 
     except Exception:
         logger.exception("[SUPABASE] save_analysis failed — report still returned inline")
         return {"report_url": "", "report_pdf_url": ""}
+
+
+def fetch_report_html(row_id: str) -> Optional[bytes]:
+    """Fetch a stored HTML report's raw bytes for /report/{id}.html to re-serve
+    with the correct Content-Type (see save_analysis for why). None if not
+    found/configured/failed."""
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return None
+    try:
+        resp = requests.get(
+            f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{row_id}.html",
+            headers={"Authorization": f"Bearer {SUPABASE_KEY}", "apikey": SUPABASE_KEY},
+            timeout=30,
+        )
+        return resp.content if resp.status_code == 200 else None
+    except Exception:
+        logger.exception("[SUPABASE] fetch_report_html failed")
+        return None
 
 
 def list_analyses(limit: int = 50, offset: int = 0) -> list[dict]:
