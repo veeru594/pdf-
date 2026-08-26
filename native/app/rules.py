@@ -578,8 +578,11 @@ def compute_final_score(
 
     # ── SYNC recommended_action with verdict ─────────────────────────
     recommended_action = analysis.recommended_action
-    # Hard gate overrides: if verdict is capped, action must not say APPROVE
-    if hard_gate_triggered and recommended_action == "APPROVE":
+    # Action must never say APPROVE on a verdict that isn't LEGITIMATE — this used to
+    # only override APPROVE when a hard gate fired, so a plain sub-80 MANUAL REVIEW
+    # (no gate, just an additive score below 80) could still carry Claude's own
+    # APPROVE straight through to the report, contradicting the verdict.
+    if verdict != "LEGITIMATE" and recommended_action == "APPROVE":
         recommended_action = "REVIEW"
     # Extreme fraud signals
     if raw.red_phrases_found and final_score < 50:
