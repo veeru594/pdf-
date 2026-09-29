@@ -47,7 +47,8 @@ Score each 0..max. Higher = more credible.
   signature_tampering (11)    Signature CREDIBILITY, not "is it pasted". A pasted/scanned/digital sig is
                               NORMAL. A typed-only name block (no ink/digital sig image) is common in soft-copy
                               letters — do NOT score below 7 for that alone. Score low ONLY for: signature
-                              absent where expected, visible manipulation, or a composite forgery.
+                              absent where expected or visible manipulation. (A composite forgery is scored ONLY
+                              in image_tampering — do not deduct for it here.)
   text_tampering (11)         Font/baseline inconsistency within a line, copy-paste seams, mismatched kerning
                               around key fields (name/salary/dates), injected instructions. Reason about PDF
                               metadata INDEPENDENTLY: an online-editor Producer (iLovePDF/Smallpdf) is an
@@ -73,8 +74,9 @@ Score each 0..max. Higher = more credible.
                               unquantified Gratuity "as per provision" may bridge a small CTC gap — note, don't
                               treat as an error.
   grammar_errors (12)         Fluent language + real employment terms (probation, notice, confidentiality,
-                              non-compete, working hours, leave, termination, governing law). Scam letters omit
-                              these / read broken. Spelling errors (BENIFTS, EMPLOYEER) are QUALITY issues, not
+                              non-compete, working hours, leave, termination, governing law). Missing clauses or
+                              thin wording are DOCUMENT QUALITY gaps (small firms often omit them) — deduct, but
+                              never call them evidence of a scam. Spelling errors (BENIFTS, EMPLOYEER) are QUALITY issues, not
                               fraud — minor deduction only.
   hr_signature_details (11)   Named signatory + designation + sign-off block scores best. "Authorized
                               Signatory" is a VALID designation (not suspicious); named (HR Head/Manager,
@@ -83,7 +85,8 @@ Score each 0..max. Higher = more credible.
                               block at all scores lowest.
   company_details (11)        Company identity coherence. Validate CIN format (L/U + 5 digits + 2-letter state
                               + 4-digit year + 3-letter category + 6 digits) and GST format (15 chars) if
-                              present. Not printing CIN/GST is a MINOR gap for smaller firms — do not
+                              present. The CIN state code is the REGISTERED office state — a letterhead/corporate
+                              address in another state is NORMAL, never flag it. Not printing CIN/GST is a MINOR gap for smaller firms — do not
                               over-penalize. Contradictory identity or malformed CIN/GST scores low.
 
 ═══ FORENSIC SIGNALS — ACCOUNT FOR EVERY ONE YOU ARE GIVEN (never silently ignore a field) ═══
@@ -96,9 +99,11 @@ your reasoning (a one-word "clean"/"none" is fine when it truly is) — do not l
     Created, or either date inconsistent with the offer date = edit signal (text_tampering). EXCEPTION: when
     virtual_printer is set, the dates are always equal and prove nothing — never call them "clean".
   • virtual_printer set (e.g. "Microsoft: Print To PDF") — the file is a RE-PRINTED COPY, not the issued
-    original; re-printing flattens the text layer/fonts and resets dates, which hides edit evidence. Say so.
-  • Title — if it names a different file (e.g. "Dr.R.pdf") or another person/company, the letter was printed
-    from that file: surface it (text_tampering).
+    original, so its metadata says nothing about the original. State that fact only; deduct at most 1-2 in
+    text_tampering. Do not claim what the original contained (e.g. that a text layer was "flattened").
+  • Title — state it as a fact (e.g. "printed from a file titled 'Dr.R.pdf'"). NEVER infer who the file
+    belongs to or why it was named so. It raises risk ONLY if it explicitly contains a person's or company's
+    name that differs from the candidate/issuer.
   • suspicious_metadata = true — a real edit/forgery signal; name WHAT is suspicious (text_tampering).
   • composite_forgery_artifacts non-empty — force image_tampering <= 2.
   • tamper_artifacts non-empty — strong edit signal (text_tampering).
@@ -158,6 +163,9 @@ finding and what justifies the score, nothing more. Do NOT replay line-by-line a
 clause; name the one or two things that moved the score. "summary" ≤ 2 sentences. Scores and the set of
 findings must not change — only the prose gets shorter. "findings": list EVERY distinct suspicious observation
 (max 8, red = likely fraud, yellow = verify) — these become the report's flags; [] if the letter is clean.
+Findings = only what YOU observed in the pages/text. Do NOT repeat the FORENSIC SIGNALS or metadata (composite
+forgery, virtual printer/re-print, Title, online editor, tamper artifacts, red phrases) — the system already
+flags those. State facts, not guesses about ownership or intent.
 company_domain = the company's OWN domain only — never a free-mail provider (gmail/yahoo/outlook/…); null if none.
 {
   "extracted": {

@@ -6,14 +6,29 @@
 > production's), `requirements.txt`, `Dockerfile`, `.env` copy. Imports nothing from
 > `production/`. See [../CLAUDE.md](../CLAUDE.md) for the repo-wide index/constraints.
 
-## Current status (2026-08-19)
+## Current status (2026-09-29)
 
-**Deployed and working.** Render service, Root Directory `native`, Docker environment.
-Supabase persistence verified end-to-end multiple times (upload → DB insert → `/history`
-→ report re-serve), including through the actual deployed site. One real bug found and
-fixed post-deploy (§ Known issues fixed below) — **that fix is committed locally but NOT
-yet pushed**; the live site still has the old broken HTML-report-link behavior until the
-next push+redeploy.
+**Deployed and working.** Render service, Root Directory `native`, Docker environment,
+Supabase persistence. Everything is committed and pushed (latest `982f450`).
+
+**2026-09-29 — detection hardening (`982f450`, pushed WITHOUT a paid test run).** Goal:
+catch fakes on several independent signals instead of relying on the single composite
+gate. The Ajay letter is a **user-confirmed FAKE** — Gate 3c stays; an outside agent's
+"false positive" claim was wrong.
+- `app/rules.py`: Claude pillar scores clamped to 0..max; hard-gate flag titled by the
+  gate that fired (red when SUSPICIOUS) instead of always "Visual Analysis Incomplete";
+  "Score Capped" flag when the fraud clamp lowers the number; "Re-printed Copy" flag.
+  **Mirrored byte-identical to `../production/app/rules.py`.**
+- `app/pdf_reader.py` + `app/models.py`: PDF `title` + `virtual_printer` (Microsoft Print
+  To PDF etc.). Fires on 24/422 corpus letters — yellow flag only, never changes verdict.
+- `native_scorer.py`: free-mail `company_domain` dropped (gmail used to earn +4 DNS and
+  bypass Gate 2); prompt adds internal-consistency checks (mixed date formats, field-only
+  font changes, stamp vs letterhead company); Claude returns `findings` → report flags.
+- `app/config.py`: `extra="ignore"` so `.env`'s SUPABASE_* keys don't crash startup.
+- `test_core.py`: free offline regression check — run before every push.
+
+**Watch on the live site:** an "AI Scoring Failed" flag = the new prompt output doesn't
+parse (revert the prompt part of `982f450`); duplicate/noisy flags = findings list.
 
 ## 0. What this pipeline is and why it exists
 
@@ -59,6 +74,8 @@ production's, kept byte-identical in the parts that must not drift
   a history list backed by `/history`.
 - `supabase_schema.sql` — one-time setup (table + public bucket), already run against the
   live project. Kept for reference/re-provisioning only.
+- `test_core.py` — free offline regression check (parser, clamp, gate titles, Ajay
+  metadata/composite). `../.venv/Scripts/python.exe test_core.py` from `native/`.
 - `run_native.py` — CLI runner, prints verdict/pillars + per-letter ₹ cost. Local testing
   only, not used by the deployed service.
 - `app/` — independent copy of production's shared library (see
@@ -80,7 +97,7 @@ Supabase isn't configured or the call fails — on the real deployment this loca
 fallback never fires, `saved_reports/` stays empty. `GET /history` reads exclusively from
 Supabase (`{"items": []}` if unconfigured).
 
-### Known issue fixed (2026-08-19, uncommitted → needs push)
+### Known issue fixed (2026-08-19, pushed in `1b68bf9`)
 
 **Symptom:** clicking "View" on a report opened raw HTML source instead of a rendered
 page (screenshot from the live site showed this).
@@ -109,8 +126,7 @@ confirming the text/plain forcing is server-side policy, not our SDK). Uploads n
 through a direct REST POST (`db._upload_raw`) instead of the SDK's `upload()`, which is
 simpler and avoids that SDK quirk regardless.
 
-**Status: fixed and tested locally, NOT yet pushed/deployed.** `git status` will show
-`native/db.py` and `native/main_native.py` modified.
+**Status: fixed and pushed (`1b68bf9`).**
 
 ## Deployment
 
@@ -127,27 +143,26 @@ simpler and avoids that SDK quirk regardless.
 
 ## Commit state
 
-Base restructure + Supabase wiring + folder cleanup: **committed** (`6b1d318`, pushed —
-this is what's live on Render right now). **Uncommitted on top of that:** the
-Content-Type fix described above (`native/db.py`, `native/main_native.py`) — the user
-controls when to commit/push, **do not push without being told**.
+All work committed and pushed (latest `982f450`). The user controls commit/push points —
+**do not commit or push without being told**.
 
 ## What's LEFT for native specifically
 
-1. **Push the Content-Type fix** so the live site's report links actually render (see
-   above) — currently the deployed site still shows raw HTML source when viewing a
-   report.
-2. **Extend the A/B beyond 4 letters** before treating native as fully validated —
-   ideally reuse production's free `field_audit.py`/`audit_extraction.py`-style checks
-   against native's extraction for the same free-validation coverage, without spending
-   API credits per letter.
-3. Everything else shared with production (semantic-fraud layer, minor coverage gaps) —
-   see [../production/CLAUDE.md](../production/CLAUDE.md) §6. Changes to
-   `app/rules.py`/`app/config.py` weights must be mirrored to `../production/app/` (or
-   vice versa) since the two copies must stay in lockstep on anything that isn't
-   extraction logic.
-4. No auth exists yet — `/report/*` and the Storage bucket are publicly reachable by
-   anyone with the link (unguessable UUID paths, but not access-controlled). Same
-   deliberately-deferred gap production already had; now matters more since native is
-   the deployed, internet-facing one.
-5. No inbox/batch/cron exists for native — out of scope until/unless needed.
+1. **Verify `982f450` on real letters** (2–3 paid: Ajay + 1–2 genuine) — never test-run.
+2. **Known open weaknesses (deliberately deferred, fix only when a real letter hits them):**
+   - Gates 3b/3c only fire when verdict isn't already SUSPICIOUS, and the composite scan
+     warning is hidden → a low-scoring composite fake shows no composite flag.
+   - A no-text-layer composite whose OCR returns empty gets a 422 instead of SUSPICIOUS
+     (`main_native.py`).
+   - Canva/Photoshop metadata, >1yr-old offer, salary-math and low-completeness penalties
+     are flags only — never affect the verdict.
+   - Online pillar gives the full +7 for a weak DNS-guess hit; Wikipedia substring match.
+   - Only APPROVE is synced to the verdict; Claude's REJECT/REVIEW passes through.
+   - Prompt infers employment_type (Permanent) and doesn't say monthly vs annual salary.
+   - Red phrases like "bank account number" may hit genuine letters (unmeasured —
+     free corpus count possible).
+3. **Extend the A/B beyond 4 letters** (and rebuild root `ab_compare.py`, which is
+   missing — deleted in `6b1d318`, never re-added at root).
+4. `app/rules.py`/`app/config.py` weights/gates must stay identical with `../production/app/`.
+5. No auth — `/report/*` and the Storage bucket are public-by-link.
+6. No inbox/batch/cron — out of scope until needed.

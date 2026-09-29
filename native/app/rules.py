@@ -686,6 +686,7 @@ def compute_final_score(
         "Signature close-up rendered",
         "Composite-forgery scan:",
         "Tamper scan:",
+        "Claude Vision OCR: extracted",   # OCR fallback SUCCEEDED — the "No text layer" line already says it ran
     )
     for w in (raw.extraction_warnings or []):
         if w.startswith(_INFO_WARNINGS):

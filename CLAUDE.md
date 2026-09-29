@@ -19,7 +19,7 @@ Production is kept whole and untouched as a safety net, not as legacy to delete.
 
 ## Root-level shared files
 
-- **`ab_compare.py`** — the only cross-pipeline tool. Runs both pipelines on the same
+- **`ab_compare.py`** — ⚠ **currently MISSING** (deleted from `native/` in `6b1d318`, never re-added at root; recover from `1a10904:native/ab_compare.py` and fix paths). The only cross-pipeline tool. Runs both pipelines on the same
   PDF(s) and prints verdict/score/extraction side by side. **PAID (2 Claude calls per
   letter)** — keep the letter count small. Because `production/app` and `native/app` are
   both packages named `app`, they can't be imported into the same Python process:
