@@ -9,7 +9,7 @@
 ## Current status (2026-09-29)
 
 **Deployed and working.** Render service, Root Directory `native`, Docker environment,
-Supabase persistence. Everything is committed and pushed (latest `982f450`).
+Supabase persistence. Everything is committed and pushed (latest `537a3d4` — flag de-noise on top of `982f450`).
 
 **2026-09-29 — detection hardening (`982f450`, pushed WITHOUT a paid test run).** Goal:
 catch fakes on several independent signals instead of relying on the single composite
@@ -80,8 +80,11 @@ production's, kept byte-identical in the parts that must not drift
   only, not used by the deployed service.
 - `app/` — independent copy of production's shared library (see
   [../production/CLAUDE.md](../production/CLAUDE.md) §8 for what each file does), minus
-  `inbox.py`/`batch_processor.py` (deleted — native never had an inbox/batch flow).
-  `report_writer.py` trimmed to only `_build_html`/`_report_filename`.
+  `inbox.py`/`batch_processor.py` (deleted — native never had an inbox/batch flow) and
+  `field_extractor.py` (deleted 2026-09-29 — regex extraction, native never used it).
+  `ai_client.py` trimmed to `get_client`/`analyze_images`; `report_writer.py` to
+  `_build_html`/`_report_filename`. Keep `pdf_reader._scan_placeholders` — it catches
+  RRRRR/{{var}}/<NAME> blanks that `rules.scan_template_artifacts` misses.
 
 ## Persistence (Supabase)
 

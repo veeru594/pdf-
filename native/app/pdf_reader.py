@@ -114,7 +114,6 @@ def _ocr_pdf(file_bytes: bytes, result: RawPDFData) -> str:
     Capped at 10 pages (offer letters are never longer than that).
     """
     try:
-        import anthropic
 
         doc = fitz.open(stream=file_bytes, filetype="pdf")
         n   = min(len(doc), 10)      # cap — safety + cost guard
@@ -149,8 +148,8 @@ def _ocr_pdf(file_bytes: bytes, result: RawPDFData) -> str:
                 "source": {"type": "base64", "media_type": "image/jpeg", "data": b64},
             })
 
-        client   = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        response = client.messages.create(
+        from app.ai_client import get_client   # local import: ai_client imports models, keep load order simple
+        response = get_client().messages.create(
             model      = settings.claude_model,
             max_tokens = 6000,
             messages   = [{"role": "user", "content": content}],
@@ -436,7 +435,7 @@ def _render_signature_crop(file_bytes: bytes, result: RawPDFData) -> Optional[st
 
     Cost-aware: returns exactly ONE extra image (the single most-likely signature
     page), or None if the document has no pages. Wired as raw.signature_crop and
-    appended to the vision payload in ai_client.analyze_letter.
+    appended to the vision payload in native_scorer.score_native.
     """
     try:
         doc = fitz.open(stream=file_bytes, filetype="pdf")

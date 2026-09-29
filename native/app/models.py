@@ -108,23 +108,11 @@ class PillarScore(BaseModel):
     reasoning: str = ""
     score_type: str = "verified"  # "verified" | "unverified_conservative"
 
-    @property
-    def percentage(self) -> float:
-        return (self.score / self.max * 100) if self.max > 0 else 0
-
 
 class AnalysisFlag(BaseModel):
     severity: str  # red | yellow | green
     title: str
     detail: str
-
-    @property
-    def css_class(self) -> str:
-        return f"flag-{self.severity}"
-
-    @property
-    def icon(self) -> str:
-        return {"red": "✗", "yellow": "⚠", "green": "✓"}.get(self.severity, "•")
 
 
 class AIAnalysisResult(BaseModel):
@@ -233,11 +221,3 @@ class AnalysisResult(BaseModel):
     file_size_kb: int = 0
     hard_gate_triggered: bool = False
     hard_gate_reason: str = ""
-
-    @property
-    def verdict_css_class(self) -> str:
-        return {
-            "green":  "verdict-high",
-            "yellow": "verdict-medium",
-            "red":    "verdict-low",
-        }.get(self.verdict_color, "verdict-medium")
