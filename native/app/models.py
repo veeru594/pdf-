@@ -29,6 +29,9 @@ class PDFMetadata(BaseModel):
     # Post-creation modification tracking
     modified_after_creation: bool = False
     modification_gap_days: Optional[int] = None
+    # Re-print / provenance signals
+    title: Optional[str] = None            # e.g. "Dr.R.pdf" — the file it was printed from
+    virtual_printer: Optional[str] = None  # e.g. "Microsoft: Print To PDF" → re-printed copy
 
 
 class RawPDFData(BaseModel):

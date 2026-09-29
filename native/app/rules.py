@@ -202,7 +202,8 @@ def _build_pillar(
             score_type="unverified_conservative",
         )
     return PillarScore(
-        score=float(score_or_none),
+        # Clamp: a model reply of 14/11 or -3 must never push the total past a cutoff.
+        score=float(min(max(score_or_none, 0), weight)),
         max=weight,
         reasoning=reasoning,
         score_type="verified",
@@ -461,6 +462,7 @@ def compute_final_score(
     # ── VERDICT + HARD GATE APPLICATION ─────────────────────────────
     hard_gate_triggered = False
     hard_gate_reason = ""
+    hard_gate_title = "Visual Analysis Incomplete"   # overwritten by whichever gate fires last
 
     # Gate 1: conservative scores (visual analysis incomplete)
     if final_score >= settings.verdict_legitimate:
@@ -495,6 +497,7 @@ def compute_final_score(
     if _no_online and verdict == "LEGITIMATE":
         verdict, verdict_color = "MANUAL REVIEW", "yellow"
         hard_gate_triggered = True
+        hard_gate_title = "No Verifiable Online Presence"
         hard_gate_reason = (
             "Company has no verifiable online presence (DNS + web both failed) "
             "— cannot auto-approve."
@@ -519,6 +522,7 @@ def compute_final_score(
     if _fraud_markers and verdict == "LEGITIMATE":
         verdict, verdict_color = "MANUAL REVIEW", "yellow"
         hard_gate_triggered = True
+        hard_gate_title = "Fraud Marker Detected"
         hard_gate_reason = (
             "Deterministic fraud marker(s) detected — "
             + "; ".join(_fraud_markers) + " — cannot auto-approve."
@@ -539,6 +543,7 @@ def compute_final_score(
         _t_art = (raw.tamper_artifacts or ["edit artifact"])[0]
         verdict, verdict_color = "SUSPICIOUS", "red"
         hard_gate_triggered = True
+        hard_gate_title = "Edit-Laundering Detected"
         hard_gate_reason = (
             f"Confirmed edit-laundering: {raw.metadata.online_edit_tool or 'online editor'} "
             f"footprint together with an edit artifact ({_t_art}) — content was altered "
@@ -553,6 +558,7 @@ def compute_final_score(
     if raw.composite_artifacts and verdict != "SUSPICIOUS":
         verdict, verdict_color = "SUSPICIOUS", "red"
         hard_gate_triggered = True
+        hard_gate_title = "Composite Forgery Detected"
         hard_gate_reason = (
             f"Composited document forgery: {raw.composite_artifacts[0]}. Content was "
             "overlaid onto a blank letterhead and flattened — fabricated, not a genuine letter."
@@ -570,6 +576,7 @@ def compute_final_score(
         or (_edit_artifact and _online_editor)
         or bool(raw.composite_artifacts)
     )
+    _uncapped_score = final_score
     if _fraud_cap:
         if verdict == "SUSPICIOUS":
             final_score = min(final_score, settings.verdict_manual_review - 1)  # ≤ 50
@@ -618,12 +625,34 @@ def compute_final_score(
             detail=date_logic.get("gap_note", "")
         ))
 
-    # Hard gate warning flag
+    # Hard gate flag — titled by the gate that fired; a fraud/forgery cap is red,
+    # "couldn't verify" (Gate 1) stays yellow.
     if hard_gate_triggered:
         all_flags.insert(0, AnalysisFlag(
-            severity="yellow",
-            title="Visual Analysis Incomplete",
+            severity="red" if verdict == "SUSPICIOUS" else "yellow",
+            title=hard_gate_title,
             detail=hard_gate_reason,
+        ))
+    if final_score < _uncapped_score:
+        all_flags.append(AnalysisFlag(
+            severity="yellow",
+            title="Score Capped",
+            detail=f"Pillars sum to {_uncapped_score}; shown as {final_score} because the verdict was capped ({hard_gate_title}).",
+        ))
+
+    # Re-printed copy: a virtual PDF printer (e.g. Microsoft Print To PDF) re-draws
+    # the document, so it is NOT the file the issuer sent — and it flattens the text
+    # layer/fonts and equalises Created/Modified, hiding edit evidence. getattr:
+    # production's PDFMetadata has no virtual_printer field.
+    _vp = getattr(raw.metadata, "virtual_printer", None)
+    if _vp:
+        _t = getattr(raw.metadata, "title", None)
+        all_flags.append(AnalysisFlag(
+            severity="yellow",
+            title="Re-printed Copy, Not the Original",
+            detail=(f"PDF produced by '{_vp}' — a re-printed copy, not the file the issuer sent"
+                    + (f"; it was printed from a file titled '{_t}'" if _t else "")
+                    + ". Created/Modified dates are not meaningful. Request the original from the issuer."),
         ))
 
     # Risk signal flags (penalties are informational — they do NOT reduce the score;

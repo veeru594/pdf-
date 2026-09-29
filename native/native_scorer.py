@@ -17,9 +17,10 @@ from typing import Optional
 
 from app.config import settings
 from app.models import (
-    RawPDFData, ExtractedFields, SalaryBreakup, AIAnalysisResult,
+    RawPDFData, ExtractedFields, SalaryBreakup, AIAnalysisResult, AnalysisFlag,
 )
 from app.ai_client import get_client
+from app.checker import GENERIC_EMAIL_DOMAINS
 
 logger = logging.getLogger(__name__)
 
@@ -92,13 +93,27 @@ your reasoning (a one-word "clean"/"none" is fine when it truly is) — do not l
     → then check Modified-date + text-layer integrity (text_tampering).
   • Author — compare to the issuing company (author/issuer rule under text_tampering).
   • Created vs Modified — equal/near-equal = clean, no re-save (a small POSITIVE); Modified materially after
-    Created, or either date inconsistent with the offer date = edit signal (text_tampering).
+    Created, or either date inconsistent with the offer date = edit signal (text_tampering). EXCEPTION: when
+    virtual_printer is set, the dates are always equal and prove nothing — never call them "clean".
+  • virtual_printer set (e.g. "Microsoft: Print To PDF") — the file is a RE-PRINTED COPY, not the issued
+    original; re-printing flattens the text layer/fonts and resets dates, which hides edit evidence. Say so.
+  • Title — if it names a different file (e.g. "Dr.R.pdf") or another person/company, the letter was printed
+    from that file: surface it (text_tampering).
   • suspicious_metadata = true — a real edit/forgery signal; name WHAT is suspicious (text_tampering).
   • composite_forgery_artifacts non-empty — force image_tampering <= 2.
   • tamper_artifacts non-empty — strong edit signal (text_tampering).
   • red_phrases_found_in_text non-empty — deterministic scam-phrase hits (registration/security deposit,
     pay-to-join, etc.). Treat as a STRONG fraud signal (grammar_errors / text_tampering) and reflect it in the
     summary. Never ignore them.
+
+═══ INTERNAL CONSISTENCY (find EVERY independent sign — never rely on one) ═══
+  • Date FORMATS mixed within one letter (e.g. "12.04.2026" vs "4/15/2026") — splice/mail-merge sign (date_tampering).
+  • Font / size / weight changing ONLY on field values (name, designation, address, salary, dates) vs the body
+    text — the field was typed in separately. Strong if on salary/name/dates, weaker on address/designation.
+  • Signature / stamp: does the stamp text name the SAME company as the letterhead? Is it sharp while the page
+    is blurry (or vice versa), cut off, or sitting on top of printed text? (signature_tampering)
+  • Company named on letterhead vs sign-off vs stamp vs email domain — all must agree (company_details).
+  • Broken layout: a name split across lines, mid-sentence gaps, text overlapping the letterhead.
 
 ═══ CONTACT / DOMAIN CONSISTENCY (weigh in company_details + hr_signature_details) ═══
   • Compare the HR/company email domain against the company website/letterhead domain. A MISMATCH (letter from
@@ -141,7 +156,9 @@ YYYY-MM-DD. Salary amounts as plain numbers in INR (convert "3.43 LPA" -> 343000
 BREVITY (cost): keep every pillar "reasoning" to AT MOST 2 sentences (~40 words) — state the decisive
 finding and what justifies the score, nothing more. Do NOT replay line-by-line arithmetic or list every
 clause; name the one or two things that moved the score. "summary" ≤ 2 sentences. Scores and the set of
-findings must not change — only the prose gets shorter.
+findings must not change — only the prose gets shorter. "findings": list EVERY distinct suspicious observation
+(max 8, red = likely fraud, yellow = verify) — these become the report's flags; [] if the letter is clean.
+company_domain = the company's OWN domain only — never a free-mail provider (gmail/yahoo/outlook/…); null if none.
 {
   "extracted": {
     "company_name": null, "company_address": null, "company_email": null, "company_domain": null,
@@ -163,6 +180,7 @@ findings must not change — only the prose gets shorter.
     "hr_signature_details": {"score": 0, "reasoning": ""},
     "company_details":      {"score": 0, "reasoning": ""}
   },
+  "findings": [{"severity": "red" | "yellow", "title": "<3-6 words>", "detail": "<one sentence, cite what you saw>"}],
   "company_online_reasoning": "<one line: is a company domain/website present in the letter?>",
   "summary": "<2-3 sentence recruiter-facing verdict>",
   "recommended_action": "APPROVE" | "REVIEW" | "REJECT"
@@ -190,9 +208,11 @@ def score_native(raw: RawPDFData) -> tuple[ExtractedFields, AIAnalysisResult, di
     data_block = f"""=== PDF METADATA ===
 Producer: {raw.metadata.created_with or 'Unknown'}
 Author: {raw.metadata.author or 'Unknown'}
+Title: {raw.metadata.title or 'None'}
 Created: {raw.metadata.created_date or 'Unknown'}
 Modified: {raw.metadata.modified_date or 'Unknown'}
 Online editor: {raw.metadata.online_edit_tool or 'None'}
+Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
 
 === FORENSIC SIGNALS (deterministic — TRUE facts you cannot see in the image) ===
 {json.dumps(forensic, indent=2, default=str)}
@@ -252,9 +272,14 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
 
     ex = data.get("extracted", {}) or {}
     sal = ex.get("salary", {}) or {}
+    # A free-mail domain is not the company's domain: scoring it would give +4 DNS
+    # points and defeat Gate 2 (no online presence) for exactly the gmail-scam case.
+    _dom = (ex.get("company_domain") or "").strip().lower()
+    _dom = _dom.removeprefix("https://").removeprefix("http://").removeprefix("www.").rstrip("/")
+    ex["company_domain"] = None if (not _dom or _dom in GENERIC_EMAIL_DOMAINS) else _dom
     fields = ExtractedFields(
         company_name=ex.get("company_name"), company_address=ex.get("company_address"),
-        company_email=ex.get("company_email"), company_domain=(ex.get("company_domain") or None),
+        company_email=ex.get("company_email"), company_domain=ex["company_domain"],
         company_phone=ex.get("company_phone"), company_website=ex.get("company_website"),
         # CIN slot carries the registration identifier; fall back to GST when no CIN
         # is printed (small firms) so the report still shows a registration number.
@@ -298,7 +323,11 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         summary=data.get("summary", ""),
         recommended_action=data.get("recommended_action", "REVIEW"),
         company_name_found=ex.get("company_name"),
-        company_domain_found=(ex.get("company_domain") or None),
+        company_domain_found=ex["company_domain"],
+        flags=[AnalysisFlag(severity=f["severity"], title=str(f.get("title") or "Finding")[:80],
+                            detail=str(f.get("detail") or ""))
+               for f in (data.get("findings") or [])
+               if isinstance(f, dict) and f.get("severity") in ("red", "yellow")][:8],
     )
     return fields, analysis, usage
 

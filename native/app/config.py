@@ -118,6 +118,7 @@ class Settings(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
+        extra = "ignore"  # .env also holds SUPABASE_* (read by db.py) — don't crash on them
 
 
 settings = Settings()

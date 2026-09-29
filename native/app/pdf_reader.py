@@ -250,6 +250,16 @@ def _extract_metadata(file_bytes: bytes, result: RawPDFData) -> PDFMetadata:
 
         meta.author = raw.get("author") or None
         meta.created_with = raw.get("creator") or raw.get("producer") or None
+        meta.title = (raw.get("title") or "").strip() or None
+
+        # Virtual PDF printers — check creator AND producer (Word may be the creator
+        # while the printer is the producer).
+        _cp = f"{raw.get('creator') or ''} {raw.get('producer') or ''}".lower()
+        for vp in ("Print To PDF", "doPDF", "CutePDF", "PDFCreator",
+                   "Bullzip", "novaPDF", "PrimoPDF", "PDF Printer"):
+            if vp.lower() in _cp:
+                meta.virtual_printer = raw.get("producer") or raw.get("creator")
+                break
 
         created = _parse_pdf_date(raw.get("creationDate", ""))
         modified = _parse_pdf_date(raw.get("modDate", ""))
