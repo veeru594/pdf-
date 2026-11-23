@@ -95,7 +95,6 @@
   .rbottom{display:grid;grid-template-columns:1fr 1fr;gap:24px}
   .flag{display:flex;gap:10px;padding:11px 14px;border-radius:11px;font-size:13px;margin-bottom:7px;background:var(--field);border:1px solid var(--line)}
   .flag.red{border-left:4px solid var(--red)}.flag.yellow{border-left:4px solid var(--yellow)}.flag.green{border-left:4px solid var(--green)}.flag.info{border-left:4px solid var(--soft)}
-  .nextstep{margin-top:10px;font-size:13px;line-height:1.55}
   .flag b{display:block}
   .meta{font-size:13.5px;background:var(--field);border:1px solid var(--line);border-radius:13px;padding:16px 18px;line-height:2}
   .meta .k{color:var(--soft);display:inline-block;min-width:96px}
@@ -176,7 +175,7 @@
       <div class="grid" id="pillars"></div>
 
       <div class="rbottom">
-        <div><div class="sechead">Flags</div><div id="flags"></div><div class="nextstep" id="nextstep"></div></div>
+        <div><div class="sechead">Flags</div><div id="flags"></div></div>
         <div><div class="sechead">Extracted details</div><div class="meta" id="meta"></div></div>
       </div>
     </div>
@@ -253,8 +252,7 @@ function render(d){
       <div class="bar"><i style="width:${pct}%"></i></div><div class="rz">${esc(p.reasoning||"")}</div></div>`;}).join("");
   const flags=(d.flags||[]).concat(d.notes||[]);   // notes = INFO rows
   $("flags").innerHTML=flags.length? flags.map(f=>`<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":f.severity==="info"?"ℹ":"✓"}</span>
-    <div><b>${esc(f.title)}</b>${esc(f.detail)}</div></div>`).join("") : '<div style="color:var(--soft);font-size:13px">No flags raised.</div>';
-  const ns=(d.report||{}).next_step; $("nextstep").innerHTML=ns?`<b>Next step:</b> ${esc(ns)}`:"";
+    <div><b>${esc(f.title)}</b>${f.detail?esc(f.detail):""}</div></div>`).join("") : '<div style="color:var(--soft);font-size:13px">No flags raised.</div>';
   const ls=d.letter_summary||{};
   const row=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`;
   $("meta").innerHTML=row("Company",ls.company_name)+row("CIN / GST",ls.company_cin)+row("Candidate",ls.candidate_name)

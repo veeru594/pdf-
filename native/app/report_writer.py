@@ -91,9 +91,6 @@ def _build_html(r: AnalysisResult, filename: str) -> str:
         flags_html += _flag_section("✓ Passed Checks", green_flags, "green")
     if info_flags:
         flags_html += _flag_section("ℹ Info", info_flags, "info")
-    if (getattr(r, "report", None) or {}).get("next_step"):
-        flags_html += (f'<div class="section-card"><div class="section-title">Next step</div>'
-                       f'<p class="summary-text">{_e(r.report["next_step"])}</p></div>')
 
     # Letter overview table
     rows = [
@@ -476,7 +473,7 @@ def _flag_section(title: str, flags: list, cls: str) -> str:
   <div class="flag-sym">{sym}</div>
   <div>
     <div class="flag-title">{_e(f.title)}</div>
-    <div class="flag-detail">{_e(f.detail)}</div>
+    {f'<div class="flag-detail">{_e(f.detail)}</div>' if f.detail else ''}
   </div>
 </div>"""
         for f in flags

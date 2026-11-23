@@ -47,7 +47,7 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
     for f in (r.flags or []) + (r.notes or []):   # notes = info findings (findings_v2)
         c = _VCOLOR.get(f.severity, "#57606a")
         flag_rows += (f"<tr><td valign='top' style='color:{c}'><b>{f.severity.upper()}</b></td>"
-                      f"<td><b>{_e(f.title)}</b><br/>{_e(f.detail)}</td></tr>")
+                      f"<td><b>{_e(f.title)}</b>" + (f"<br/>{_e(f.detail)}" if f.detail else "") + "</td></tr>")
     if not flag_rows:
         flag_rows = "<tr><td colspan='2' style='color:#57606a'>No flags raised.</td></tr>"
 
@@ -95,7 +95,6 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
     <tr><td class="k">CTC (annual)</td><td>{_e(ls.get('ctc_annual'))}</td><td class="k">HR</td><td>{_e(ls.get('hr_name'))} / {_e(ls.get('hr_designation'))}</td></tr>
   </table>
 
-  {f"<h3>Next step</h3><p>{_e((r.report or {}).get('next_step'))}</p>" if (r.report or {}).get('next_step') else ""}
 
   <div class="foot">OfferVerify native pipeline · Claude vision+text scoring, deterministic forensic gates ·
   This is an automated risk assessment, not a hiring decision. Verify flagged items against the source before acting.</div>

@@ -111,8 +111,11 @@ try:
     from pdf_report import build_pdf
     from app.report_writer import _build_html
     assert r2.hard_gate_triggered and "asked to pay" in r2.hard_gate_reason.lower()      # red only, named
-    assert "official website" in r2.report["next_step"] and "never through the phone" in r2.report["next_step"]
-    assert build_pdf(r2, "t.pdf")[:4] == b"%PDF" and "Next step" in _build_html(r2, "t.pdf")   # old layout + Next step
+    assert build_pdf(r2, "t.pdf")[:4] == b"%PDF" and "Next step" not in _build_html(r2, "t.pdf")
+    _ok = F.salary_summary({"checks": {c: {"status": "pass"} for c in ("C1", "C2", "C3")}})
+    assert _ok.title == "Salary checks: 3 of 3 passed" and _ok.detail == ""            # no repeated detail line
+    _bad = F.salary_summary({"checks": {"C1": {"status": "pass"}, "C3": {"status": "fail"}}})
+    assert _bad.detail.startswith("1 failed") and "passed" not in _bad.detail
     assert F.CODES["NO_ONLINE_PRESENCE"][0] == "info" and F.CODES["SCORE_BELOW_80"][0] == "info"
     from app.checker import domain_from_text
     assert domain_from_text("see https://www.compass-group.com/en/cobc", "Compass India Food Services") == "compass-group.com"
@@ -288,7 +291,7 @@ try:
     _r = TestClient(main_native.app).post("/analyze", files={"file": ("t.pdf", _pdf, "application/pdf")})
     assert _r.status_code == 200 and _r.headers["content-type"].startswith("application/json"), _r.text[:300]
     _j = _r.json()
-    assert _j["report"]["next_step"] and _j["model"] and "report_sections_html" not in _j
+    assert _j["model"] and "next_step" not in (_j.get("report") or {})
 finally:
     AC._client = _saved_client
     settings.findings_v2, settings.salary_v2, settings.stage_c = False, "off", False

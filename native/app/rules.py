@@ -779,7 +779,6 @@ def compute_final_score(
         all_flags, notes = F.split(_fs)
         notes = [n for n in notes if n.code != "SCORE_CAPPED"]   # the number is self-explanatory
         penalties = []
-        report = {"next_step": F.next_step(fields, company_online)}
         summary = F.narrative(_fs, verdict)
         _reds = [f.title for f in all_flags if f.severity == "red"]
         hard_gate_triggered, hard_gate_reason = bool(_reds), "; ".join(_reds)

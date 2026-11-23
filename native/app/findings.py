@@ -438,20 +438,7 @@ def salary_summary(salary_check: dict):
     ok = sum(s == "pass" for s in ran.values())
     bad = sum(s == "fail" for s in ran.values())
     unc = sum(s == "unconfirmed" for s in ran.values())
-    parts = [f"{ok} passed"] + ([f"{bad} failed (see the salary flags)"] if bad else [])         + ([f"{unc} not confirmed (handwriting/photo or amount not in the PDF text)"] if unc else [])
-    return _f("SAL_CHECKS", ", ".join(parts) + ".", title=f"Salary checks: {ok} of {len(ran)} passed")
-
-
-def next_step(fields, company_online) -> str:
-    """One line: contact HR via the OFFICIAL website, never the letter's own phone/email."""
-    company = fields.company_name or "the company"
-    ct = getattr(company_online, "contact", None) or {}
-    if ct.get("official_domain"):
-        return (f"Contact {company} HR through the contact page of {ct['official_domain']} (found independently) - "
-                "never through the phone or email printed in this letter.")
-    reg = (fields.company_cin or "").strip()
-    is_gst = bool(re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]{3}", reg))
-    hint = ((f", or check GST number {reg} on the GST portal" if is_gst else f", or check CIN {reg} on MCA21")
-            if reg else "")
-    return (f"Find {company}'s official website yourself (search the name{hint}) and contact HR from there - "
-            "never through the phone or email printed in this letter.")
+    parts = ([f"{bad} failed (see the salary flags)"] if bad else []) + \
+        ([f"{unc} not confirmed (handwriting/photo or amount not in the PDF text)"] if unc else [])
+    return _f("SAL_CHECKS", (", ".join(parts) + ".") if parts else "",   # detail only for failures
+              title=f"Salary checks: {ok} of {len(ran)} passed")

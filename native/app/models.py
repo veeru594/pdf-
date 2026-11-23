@@ -227,7 +227,7 @@ class AnalysisResult(BaseModel):
     flags: list[AnalysisFlag] = []
     notes: list[AnalysisFlag] = []   # findings_v2: info-level findings (never affect the verdict)
     salary_check: dict = {}          # salary_v2: reconcile() result (checks C1-C7 + per-row status)
-    report: dict = {}                # findings_v2: headline / checks / verified / unverified / next_step
+    report: dict = {}                # reserved (currently unused)
     model: str = ""                  # Claude model that scored this letter (as reported by the API)
     penalties: list[dict] = []
     letter_summary: dict = {}
