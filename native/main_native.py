@@ -35,7 +35,7 @@ from app.report_writer import _build_html, _report_filename
 from native_scorer import score_native, NATIVE_MODEL, cost_usd
 import hashlib, json as _json
 from native_prep import prepare_native
-from pdf_report import build_pdf, sections_html, report_html
+from pdf_report import build_pdf, sections_html, report_html as build_report_html   # the route below is also named report_html
 import db as supabase_db
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -141,7 +141,7 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(500, f"Native pipeline error: {e}")
 
     src = file.filename or "unknown.pdf"
-    html = report_html(result, src) if result.report else _build_html(result, src)
+    html = build_report_html(result, src) if result.report else _build_html(result, src)
     pdf_bytes = build_pdf(result, src)
 
     # Supabase is the durable store (survives a redeploy). Local disk is only

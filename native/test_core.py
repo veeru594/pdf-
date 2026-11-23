@@ -268,4 +268,25 @@ try:
 finally:
     AC._client, NS.NATIVE_MODEL = _saved_client, _saved_model
 
+# 11. Endpoint smoke test: POST /analyze end to end (fake Claude, no Supabase, all switches on).
+#     Catches wiring bugs the unit tests can't see (e.g. a route shadowing an imported name).
+import fitz as _fitz
+from fastapi.testclient import TestClient
+_doc = _fitz.open(); _doc.new_page().insert_text((72, 72), "Offer Letter. Dear Ravi Kumar, we offer you the role.")
+_pdf = _doc.tobytes()
+os.environ.update(SUPABASE_URL="", SUPABASE_SERVICE_ROLE_KEY="")
+import db as _db
+_db.SUPABASE_URL = _db.SUPABASE_KEY = ""
+settings.findings_v2, settings.salary_v2, settings.stage_c = True, "on", True
+AC._client = _fake("end_turn", [_NS(type="text", text=json.dumps(reply))])
+try:
+    import main_native
+    _r = TestClient(main_native.app).post("/analyze", files={"file": ("t.pdf", _pdf, "application/pdf")})
+    assert _r.status_code == 200 and _r.headers["content-type"].startswith("application/json"), _r.text[:300]
+    _j = _r.json()
+    assert _j["report_sections_html"] and _j["report"]["next_step"] and _j["model"]
+finally:
+    AC._client = _saved_client
+    settings.findings_v2, settings.salary_v2, settings.stage_c = False, "off", False
+
 print("OK - all core checks passed")
