@@ -161,7 +161,7 @@ def _presence(
     # Needs only the domain — runs even when company_name is missing.
     if domain and domain.strip().lower() not in GENERIC_EMAIL_DOMAINS:
         verify_attempts += 1
-        result = _try_direct_website(domain.strip(), errors)
+        result = _try_direct_website(domain.strip(), errors, company_name)
         if result:
             return result
         attempted.append(f"direct fetch of {domain}")
@@ -221,7 +221,22 @@ def _presence(
 
 # ── Method implementations ───────────────────────────────────────
 
-def _try_direct_website(domain: str, errors: list) -> Optional[CompanyOnlineResult]:
+def _real_site(html: str, company_name: Optional[str]) -> tuple[bool, str]:
+    """Stage C: >= 2,000 characters of visible text AND the company's own name on the page
+    (a 1 KB shell or a parent group's global site does not prove this company exists)."""
+    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", html or "")
+    visible = " ".join(text.split())
+    if len(visible) < 2000:
+        return False, f"page too small ({len(visible)} characters of text)"
+    if company_name:
+        squash = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+        name = squash(_LEGAL.sub(" ", company_name))
+        if name and name not in squash(visible):
+            return False, "site does not name this company (parent/group site?)"
+    return True, ""
+
+
+def _try_direct_website(domain: str, errors: list, company_name: Optional[str] = None) -> Optional[CompanyOnlineResult]:
     """Try https://{domain} and https://www.{domain}.  Live page = found."""
     bare = domain[4:] if domain.lower().startswith("www.") else domain
     candidates = [f"https://{bare}", f"https://www.{bare}", f"http://{bare}"]
@@ -234,6 +249,8 @@ def _try_direct_website(domain: str, errors: list) -> Optional[CompanyOnlineResu
             reached = True
             # 200 + at least 1.5 KB of content = a real site, not a parking page
             if r.status_code == 200 and len(r.text) > 1500:
+                if settings.findings_v2 and settings.stage_c and not _real_site(r.text, company_name)[0]:
+                    continue          # reachable but a shell / parent site: not "found" (no +7)
                 return CompanyOnlineResult(
                     found=True,
                     score=7,
@@ -413,17 +430,21 @@ def _official_domain(company_name: str) -> tuple[Optional[str], str]:
 
 
 def _site_text(domain: str) -> Optional[str]:
-    text = ""
-    for path in ("", "/contact", "/contact-us", "/contactus"):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def page(path):
         for scheme in ("https://", "https://www.", "http://"):
             try:
-                r = requests.get(f"{scheme}{domain}{path}", headers=HEADERS, timeout=8, allow_redirects=True)
+                r = requests.get(f"{scheme}{domain}{path}", headers=HEADERS, timeout=5, allow_redirects=True)
                 if r.status_code == 200 and len(r.text) > 500:
-                    text += " " + r.text
-                    break
+                    return r.text
             except Exception:
                 continue
-    return text or None
+        return ""
+
+    with ThreadPoolExecutor(4) as ex:
+        text = " ".join(ex.map(page, ("", "/contact", "/contact-us", "/contactus")))
+    return text.strip() or None
 
 
 def verify_contacts(company_name: Optional[str], letter_domain: Optional[str],

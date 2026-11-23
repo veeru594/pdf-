@@ -32,9 +32,10 @@ from app.rules import (
     compute_date_logic, compute_salary_math, compute_completeness, compute_final_score,
 )
 from app.report_writer import _build_html, _report_filename
-from native_scorer import score_native, NATIVE_MODEL
+from native_scorer import score_native, NATIVE_MODEL, cost_usd
+import hashlib, json as _json
 from native_prep import prepare_native
-from pdf_report import build_pdf
+from pdf_report import build_pdf, sections_html, report_html
 import db as supabase_db
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -67,19 +68,25 @@ def favicon():
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "OfferVerify NATIVE (regex-free)",
-            "port": PORT, "model": NATIVE_MODEL}
+            "port": PORT, "model": NATIVE_MODEL, "findings_v2": settings.findings_v2,
+            "salary_v2": settings.salary_v2, "stage_c": settings.stage_c}
 
 
 async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, start: float) -> tuple[AnalysisResult, dict]:
+    t = {}
+    t0 = time.time()
     raw = read_pdf(file_bytes)
+    t["read_pdf_incl_ocr"] = time.time() - t0
     if not raw.full_text.strip():
         raise HTTPException(422, "Could not extract text from PDF — may be a scanned image.")
     prepare_native(file_bytes, raw)  # FIX 1 footer dedup + FIX 2 placeholder exclusions
 
     # THE ONE CALL: extract + score 8 pillars (no regex)
+    t0 = time.time()
     fields, analysis, usage = await asyncio.to_thread(score_native, raw)
-    logger.info(f"[NATIVE COST] {usage}")
+    t["claude_scoring"] = time.time() - t0
     images = analyze_images(raw)
+    t0 = time.time()
 
     dns, company_online, date_logic, salary_math, completeness = await asyncio.gather(
         asyncio.to_thread(check_domain,         fields.company_domain or ""),
@@ -89,6 +96,8 @@ async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, star
         asyncio.to_thread(compute_salary_math,  fields),
         asyncio.to_thread(compute_completeness, fields, raw),
     )
+    t["checks_dns_web"] = time.time() - t0
+    t0 = time.time()
     result = compute_final_score(
         fields=fields, raw=raw, company_online=company_online, dns=dns,
         analysis=analysis, images=images, date_logic=date_logic,
@@ -96,6 +105,13 @@ async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, star
         file_name=file_name, file_size_kb=file_size_kb,
         processing_time_ms=int((time.time() - start) * 1000),
     )
+    t["rules"] = time.time() - t0
+    result.model = usage.get("model", "")
+    usage = {k: v for k, v in usage.items() if k != "raw_reply"}
+    usage["ocr"] = raw.ocr_usage
+    usage["cost_usd"] = round(cost_usd(usage) + cost_usd(raw.ocr_usage), 4)
+    usage["timings_s"] = {k: round(v, 1) for k, v in t.items()}
+    logger.info(f"[NATIVE COST] {usage}")
     return result, usage
 
 
@@ -109,6 +125,12 @@ async def analyze(file: UploadFile = File(...)):
     if len(data) > settings.max_file_size_mb * 1024 * 1024:
         raise HTTPException(400, f"File too large — max {settings.max_file_size_mb} MB")
 
+    key = _cache_key(data)
+    hit = _cache_get(key)
+    if hit:
+        logger.info(f"[NATIVE CACHE HIT] {key[:16]} - same file already checked today, no API call")
+        return JSONResponse({**hit, "cached": True})
+
     start = time.time()
     try:
         result, usage = await _run_native(data, file.filename or "unknown.pdf", len(data) // 1024, start)
@@ -119,7 +141,7 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(500, f"Native pipeline error: {e}")
 
     src = file.filename or "unknown.pdf"
-    html = _build_html(result, src)
+    html = report_html(result, src) if result.report else _build_html(result, src)
     pdf_bytes = build_pdf(result, src)
 
     # Supabase is the durable store (survives a redeploy). Local disk is only
@@ -143,7 +165,45 @@ async def analyze(file: UploadFile = File(...)):
     payload = result.model_dump()
     payload["report_url"] = report_url
     payload["report_pdf_url"] = report_pdf_url
+    payload["report_sections_html"] = sections_html(result)
+    _cache_put(key, payload)
     return JSONResponse(payload)
+
+
+# ── File-hash result cache ─────────────────────────────────────────────
+# Key = file sha256 + today's date + model + switches, so a re-upload of the same file
+# the same day returns the stored result (no Claude call), while a new day re-checks
+# (offer age changes) and a config change never serves a stale result.
+# ponytail: memory + local disk; on Render the disk is wiped on redeploy, which is fine.
+CACHE_DIR = HERE / "reports" / "result_cache"     # git-ignored (reports/)
+_MEM: dict = {}
+
+
+def _cache_key(data: bytes) -> str:
+    from datetime import date
+    cfg = f"{NATIVE_MODEL}|{settings.findings_v2}|{settings.salary_v2}|{settings.stage_c}|{date.today()}"
+    return hashlib.sha256(data).hexdigest() + "-" + hashlib.sha256(cfg.encode()).hexdigest()[:12]
+
+
+def _cache_get(key: str):
+    if key in _MEM:
+        return _MEM[key]
+    p = CACHE_DIR / f"{key}.json"
+    try:
+        return _json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    except Exception:
+        return None
+
+
+def _cache_put(key: str, payload: dict) -> None:
+    if len(_MEM) > 200:
+        _MEM.clear()
+    _MEM[key] = payload
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        (CACHE_DIR / f"{key}.json").write_text(_json.dumps(payload, default=str), encoding="utf-8")
+    except Exception:
+        logger.exception("[NATIVE] result cache write failed (non-fatal)")
 
 
 @app.get("/history")

@@ -164,13 +164,21 @@ def _ocr_pdf(file_bytes: bytes, result: RawPDFData) -> str:
             })
 
         from app.ai_client import get_client   # local import: ai_client imports models, keep load order simple
+        from app.ai_client import no_thinking, MAX_TOKENS
         response = get_client().messages.create(
             model      = settings.claude_model,
-            max_tokens = 6000,
+            max_tokens = MAX_TOKENS,
             messages   = [{"role": "user", "content": content}],
+            **no_thinking(settings.claude_model),
         )
+        u = response.usage
+        result.ocr_usage = {"model": response.model, "input": u.input_tokens, "output": u.output_tokens,
+                            "cache_write": 0, "cache_read": 0, "stop_reason": response.stop_reason}
+        if response.stop_reason in ("refusal", "max_tokens"):
+            result.extraction_warnings.append(
+                f"Claude Vision OCR incomplete ({response.stop_reason}) - text may be partial")
 
-        text = response.content[0].text
+        text = "".join(b.text for b in response.content if b.type == "text")
         if text.strip():
             result.extraction_warnings.append(
                 f"Claude Vision OCR: extracted {len(text)} chars "
@@ -301,7 +309,7 @@ def _extract_metadata(file_bytes: bytes, result: RawPDFData, as_of: Optional[dat
             if gap_days > 0:
                 meta.modified_after_creation = True
                 meta.modification_gap_days   = gap_days
-            if gap_days > 1:
+            if gap_days > 1 and not settings.findings_v2:   # v2: info only (META_MODIFIED_AFTER_CREATION)
                 suspicious.append(
                     f"Modified {gap_days} days after creation — document was edited post-creation"
                 )
@@ -393,7 +401,15 @@ def _render_pages(file_bytes: bytes, result: RawPDFData) -> list[str]:
         doc = fitz.open(stream=file_bytes, filetype="pdf")
         n = len(doc)
 
-        if n <= 4:
+        text_layer = not any(w.startswith(("No text layer found", "Text layer is only"))
+                             for w in result.extraction_warnings)
+        lean = settings.findings_v2 and text_layer
+        if lean:
+            # The words are already in the text layer; images are only for visual forensics
+            # (letterhead, stamp, signature). Page 1 + salary page + signature page.
+            salary_pages, signature_pages = _detect_key_pages(doc, n)
+            pages_to_render = [0] + salary_pages[-1:] + (signature_pages[-1:] or [n - 1])
+        elif n <= 4:
             pages_to_render = list(range(n))
         else:
             salary_pages, signature_pages = _detect_key_pages(doc, n)
@@ -423,7 +439,7 @@ def _render_pages(file_bytes: bytes, result: RawPDFData) -> list[str]:
 
         result.page_count = n
         result.rendered_page_numbers = [p + 1 for p in ordered]
-        mat = fitz.Matrix(1.5, 1.5)
+        mat = fitz.Matrix(1.0, 1.0) if lean else fitz.Matrix(1.5, 1.5)   # ~700 vs ~1500 image tokens
         for page_num in ordered:
             page = doc[page_num]
             pix = page.get_pixmap(matrix=mat)
@@ -474,7 +490,10 @@ def _render_signature_crop(file_bytes: bytes, result: RawPDFData) -> Optional[st
         # render at 3× so that band fills ~1 MP after Anthropic's downscale.
         rect = page.rect
         clip = fitz.Rect(rect.x0, rect.y0 + rect.height * 0.55, rect.x1, rect.y1)
-        pix = page.get_pixmap(matrix=fitz.Matrix(3, 3), clip=clip)
+        lean = settings.findings_v2 and not any(
+            w.startswith(("No text layer found", "Text layer is only")) for w in result.extraction_warnings)
+        z = min(2 if lean else 3, 1568 / max(clip.width, 1))
+        pix = page.get_pixmap(matrix=fitz.Matrix(z, z), clip=clip)
         png_bytes = pix.tobytes("png")
         doc.close()
 

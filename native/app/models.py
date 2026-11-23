@@ -45,7 +45,8 @@ class RawPDFData(BaseModel):
     placeholder_scan: list[dict] = []  # per-page unfilled placeholder findings
     tamper_artifacts: list[str] = []  # edit traces, e.g. a date floating as its own body line
     page_count: int = 0                       # real number of pages in the PDF
-    esign: list = []                          # app/esign.check(): embedded signatures (local, no API)
+    esign: list = []
+    ocr_usage: dict = {}                      # tokens of the Vision-OCR call (scans only)                          # app/esign.check(): embedded signatures (local, no API)
     rendered_page_numbers: list[int] = []     # 1-based page numbers of rendered_pages, in order
     signature_crop_page: Optional[int] = None # 1-based page the signature close-up was cut from
     signature_crop: Optional[str] = None  # high-res base64 PNG close-up of the signature zone (Option A)
@@ -226,6 +227,8 @@ class AnalysisResult(BaseModel):
     flags: list[AnalysisFlag] = []
     notes: list[AnalysisFlag] = []   # findings_v2: info-level findings (never affect the verdict)
     salary_check: dict = {}          # salary_v2: reconcile() result (checks C1-C7 + per-row status)
+    report: dict = {}                # findings_v2: headline / checks / verified / unverified / next_step
+    model: str = ""                  # Claude model that scored this letter (as reported by the API)
     penalties: list[dict] = []
     letter_summary: dict = {}
     image_details: dict = {}

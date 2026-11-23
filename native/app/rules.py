@@ -750,7 +750,7 @@ def compute_final_score(
 
     # ── FINDINGS FRAMEWORK (Stage A) — when ON, findings alone decide label, action,
     # flags and summary; gates/penalties above are superseded. OFF = unchanged. ──
-    summary, notes, salary_check = analysis.summary, [], {}
+    summary, notes, salary_check, report = analysis.summary, [], {}, {}
     if settings.findings_v2:
         from app import findings as F
         _emp_note = F.normalize_employment(fields, raw.full_text) if settings.stage_c else None
@@ -775,8 +775,11 @@ def compute_final_score(
             _fs.append(F._f("SCORE_CAPPED", f"Pillars sum to {_pillar_score}; shown as {final_score} to match {verdict}."))
         all_flags, notes = F.split(_fs)
         penalties = []
-        summary = F.narrative(_fs, verdict)
-        hard_gate_triggered, hard_gate_reason = bool(all_flags), summary
+        report = F.build_report(_fs, fields=fields, raw=raw, dns=dns, company_online=company_online,
+                                salary_check=salary_check, date_logic=date_logic, label=verdict)
+        summary = report["headline"]
+        _reds = [f.title for f in all_flags if f.severity == "red"]
+        hard_gate_triggered, hard_gate_reason = bool(_reds), "; ".join(_reds)
 
     return AnalysisResult(
         overall_score=final_score,
@@ -788,6 +791,7 @@ def compute_final_score(
         flags=all_flags,
         notes=notes,
         salary_check=salary_check,
+        report=report,
         penalties=penalties,
         letter_summary=letter_summary,
         image_details={

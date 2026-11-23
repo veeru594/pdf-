@@ -6,7 +6,7 @@ class Settings(BaseSettings):
 
     # Anthropic API
     anthropic_api_key: str = ""
-    claude_model: str = "claude-3-5-sonnet-20241022"
+    claude_model: str = "claude-sonnet-5-5"
 
     # App metadata
     app_name: str = "OfferVerify — Offer Letter Authenticity System"

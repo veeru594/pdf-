@@ -5,6 +5,22 @@ from app.models import AIImageResult, RawPDFData
 
 _client = None
 
+# Output ceiling for both calls. Non-streaming 16k stays under the SDK's 10-minute guard;
+# a ceiling only - unused tokens are not billed. Big enough that the JSON never truncates.
+MAX_TOKENS = 16000
+
+
+def no_thinking(model: str) -> dict:
+    """Request kwargs that turn extended thinking OFF for `model`.
+    Sonnet 5.5 rejects {"type": "disabled"}; its off switch is {"type": "between_tools"},
+    valid at effort high or below (no tools here, so the model does not think at all).
+    Other models (e.g. a CLAUDE_MODEL=claude-sonnet-4-6 rollback) reject between_tools and
+    run without thinking by default, so they get nothing extra."""
+    if model.startswith("claude-sonnet-5-5"):
+        return {"thinking": {"type": "between_tools"}, "output_config": {"effort": "high"}}
+    return {}
+
+
 def get_client():
     global _client
     if _client is None:

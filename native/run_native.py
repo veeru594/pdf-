@@ -78,10 +78,8 @@ USD_INR = 86.0
 
 
 def cost_inr(u: dict) -> float:
-    pin, pout = PRICES.get(u["model"], (3.0, 15.0))
-    usd = (u["cache_write"] * pin * 1.25 + u["cache_read"] * pin * 0.1
-           + u["input"] * pin + u["output"] * pout) / 1_000_000
-    return usd * USD_INR
+    from native_scorer import cost_usd      # one price table (native_scorer.PRICES_USD)
+    return cost_usd(u) * USD_INR
 
 
 def _as_of(s):
@@ -125,6 +123,7 @@ def run_one(path: str, as_of=None, replay: dict = None) -> dict:
         file_name=Path(path).name, file_size_kb=len(data) // 1024,
         processing_time_ms=int((time.time() - t0) * 1000), as_of=as_of,
     )
+    result.model = usage.get("model", "")
     return {"result": result, "usage": usage, "fields": fields, "analysis": analysis,
             "dns": dns, "company_online": company_online, "date_logic": date_logic,
             "salary_math": salary_math, "sha256": hashlib.sha256(data).hexdigest(), "raw": raw,

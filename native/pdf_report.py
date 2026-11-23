@@ -96,6 +96,8 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
   <div class="foot">OfferVerify native pipeline · Claude vision+text scoring, deterministic forensic gates ·
   This is an automated risk assessment, not a hiring decision. Verify flagged items against the source before acting.</div>
 </body></html>"""
+    if r.report:                    # findings_v2: the new structure (same text as the web UI)
+        html = report_html(r, source_name)
 
     buf = io.BytesIO()
     writer = fitz.DocumentWriter(buf)
@@ -110,3 +112,80 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
         writer.end_page()
     writer.close()
     return buf.getvalue()
+
+
+# ── findings_v2 report: verdict -> what to check -> verified -> unverified -> next step -> pillars ──
+_SEV = {"red": "MUST CHECK", "yellow": "CHECK"}
+
+
+def sections_html(r: AnalysisResult) -> str:
+    """The report body as an HTML fragment (escaped). Shared by the PDF, the saved HTML
+    report and the web UI so all three say the same thing. Empty when findings_v2 is off."""
+    rep = r.report or {}
+    if not rep:
+        return ""
+    out = [f"<div class='headline v-{_e(r.verdict_color)}'>{_e(rep.get('headline'))}</div>"]
+
+    checks = rep.get("checks") or []
+    out.append("<h3>What needs checking</h3>")
+    if checks:
+        for c in checks:
+            sev = c["severity"]
+            out.append(
+                f"<div class='card card-{sev}'>"
+                f"<b class='sev-{sev}'>{_SEV.get(sev, 'NOTE')}: {_e(c['title'])}</b><br/>"
+                f"<span>{_e(c['evidence'])}</span><br/>"
+                + (f"<span class='muted'>Why it matters: {_e(c['why'])}</span><br/>" if c.get("why") else "")
+                + (f"<span><b>Ask / do:</b> {_e(c['ask'])}</span>" if c.get("ask") else "")
+                + "</div>")
+    else:
+        out.append("<p>Nothing needs checking.</p>")
+
+    def _list(title, items):
+        if items:
+            out.append(f"<h3>{title}</h3><ul>" + "".join(f"<li>{_e(i)}</li>" for i in items) + "</ul>")
+
+    _list("What we verified", rep.get("verified"))
+    _list("What we could not verify", rep.get("unverified"))
+    out.append(f"<h3>Next step</h3><p>{_e(rep.get('next_step'))}</p>")
+    notes = [n for n in (r.notes or []) if not n.title.startswith("[shadow]")]
+    if notes:
+        _list("Notes (for information)", [f"{n.title}: {n.detail}" for n in notes])
+
+    rows = ""
+    for key, label in _PILLARS:
+        p = getattr(r.score_breakdown, key)
+        rows += (f"<tr><td>{label}</td><td align='right'>{p.score:g} / {p.max}</td>"
+                 f"<td>{_e((p.reasoning or '')[:140])}</td></tr>")
+    out.append("<h3>Pillar scores</h3><table><tr><th>Pillar</th><th align='right'>Score</th><th>Note</th></tr>"
+               + rows + f"</table><p class='muted'>Total {r.overall_score}/100. The verdict comes from the "
+               "findings above; the pillar scores are background.</p>")
+    return "\n".join(out)
+
+
+def report_html(r: AnalysisResult, source_name: str) -> str:
+    """Full light-theme page (saved HTML report and the PDF)."""
+    ls = r.letter_summary or {}
+    return f"""<html><head><meta charset="utf-8"><title>OfferVerify report</title><style>
+  body {{ font-family: sans-serif; color:#1f2328; font-size:10pt; max-width:820px; margin:auto; }}
+  h1 {{ font-size:16pt; margin:0; }} h3 {{ font-size:10.5pt; margin:12pt 0 4pt 0; border-bottom:2px solid #1f2328; }}
+  table {{ width:100%; border-collapse:collapse; font-size:8.5pt; }}
+  th {{ text-align:left; color:#57606a; border-bottom:1px solid #d0d7de; padding:3pt; }}
+  td {{ border-bottom:1px solid #eaeef2; padding:3pt; vertical-align:top; }} li {{ margin-bottom:2pt; }}
+  .sub {{ color:#57606a; font-size:8.5pt; margin:2pt 0 8pt 0; }} .k, .muted {{ color:#57606a; }}
+  .headline {{ font-size:13pt; font-weight:bold; margin:4pt 0; }} .v-red {{ color:#cf222e; }} .v-yellow {{ color:#9a6700; }} .v-green {{ color:#1a7f37; }}
+  .card {{ border-left:3px solid #d0d7de; padding:2pt 0 2pt 7pt; margin:0 0 7pt 0; }} .card-red {{ border-left-color:#cf222e; }} .card-yellow {{ border-left-color:#9a6700; }}
+  .sev-red {{ color:#cf222e; }} .sev-yellow {{ color:#9a6700; }}
+</style></head><body>
+  <h1>OfferVerify - Report</h1>
+  <div class="sub">{_e(source_name)} · generated {datetime.now():%Y-%m-%d %H:%M} · score {r.overall_score}/100 · action {_e(r.recommended_action)} · model {_e(r.model)}</div>
+  {sections_html(r)}
+  <h3>Letter details (as read)</h3>
+  <table>
+    <tr><td class="k">Company</td><td>{_e(ls.get('company_name'))}</td><td class="k">CIN / GST</td><td>{_e(ls.get('company_cin'))}</td></tr>
+    <tr><td class="k">Candidate</td><td>{_e(ls.get('candidate_name'))}</td><td class="k">Role</td><td>{_e(ls.get('job_title'))}</td></tr>
+    <tr><td class="k">Offer date</td><td>{_e(ls.get('offer_date'))}</td><td class="k">Joining date</td><td>{_e(ls.get('joining_date'))}</td></tr>
+    <tr><td class="k">Employment</td><td>{_e(ls.get('employment_type'))}</td><td class="k">CTC (annual)</td><td>{_e(ls.get('ctc_annual'))}</td></tr>
+  </table>
+  <p class="sub">Automated risk assessment, not a hiring decision. Verify flagged items with the company before acting.</p>
+</body></html>"""

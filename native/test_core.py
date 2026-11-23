@@ -36,6 +36,8 @@ assert r.verdict == "SUSPICIOUS" and r.overall_score <= 50 and r.recommended_act
 assert titles["Composite Forgery Detected"] == "red" and "Visual Analysis Incomplete" not in titles
 assert "Score Capped" in titles and "Re-printed Copy, Not the Original" in titles
 assert "Mixed date formats" in titles
+from pdf_report import build_pdf as _bp
+assert not r.report and _bp(r, "t.pdf")[:4] == b"%PDF"      # switch OFF: old report path unchanged
 
 # 3. Ajay (known fake): still caught by the composite scan, AND now also by re-print + title.
 ajay = Path(__file__).parent.parent / "production" / "Ajay Offer Letter (1).pdf"
@@ -106,6 +108,11 @@ try:
     assert "NAME_MISMATCH" not in codes and "NAME_MISMATCH" in [n.code for n in r2.notes]   # model-only -> note
     assert r2.verdict == "SUSPICIOUS" and r2.recommended_action == "REJECT" and r2.overall_score <= 50
     assert r2.summary.startswith("SUSPICIOUS")
+    from pdf_report import sections_html, build_pdf
+    assert r2.hard_gate_triggered and "asked to pay" in r2.hard_gate_reason.lower()      # red only, named
+    assert all(k in r2.report for k in ("checks", "verified", "unverified", "next_step"))
+    assert all(c["why"] and c["ask"] for c in r2.report["checks"])                     # every flag explains itself
+    assert "Next step" in sections_html(r2) and build_pdf(r2, "t.pdf")[:4] == b"%PDF"
 finally:
     settings.findings_v2 = False
 
@@ -221,5 +228,44 @@ finally:
     CK._official_domain, CK._site_text, CK._try_dns_guess, CK._try_wikipedia, CK._try_duckduckgo = _saved
     settings.findings_v2, settings.stage_c = False, False
 assert CK._presence.__name__ == "_presence"
+
+# 10. Sonnet 5.5 request shape (fake client, no API call): thinking OFF, no fallback, 16k ceiling,
+#     text blocks only, refusal / truncation surfaced, the answering model recorded.
+from types import SimpleNamespace as _NS
+import app.ai_client as AC
+from app.ai_client import no_thinking
+assert no_thinking("claude-sonnet-5-5") == {"thinking": {"type": "between_tools"}, "output_config": {"effort": "high"}}
+assert no_thinking("claude-sonnet-4-6") == {}                                   # rollback model: nothing extra
+_sent = {}
+
+
+def _fake(stop, content):
+    class _C:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                _sent.clear(); _sent.update(kw)
+                return _NS(model=kw["model"], stop_reason=stop, stop_details=_NS(category="cyber") if stop == "refusal" else None,
+                           content=content, usage=_NS(input_tokens=10, output_tokens=5,
+                                                      cache_creation_input_tokens=0, cache_read_input_tokens=0))
+    return _C()
+
+
+_saved_client, _saved_model = AC._client, NS.NATIVE_MODEL
+NS.NATIVE_MODEL = "claude-sonnet-5-5"
+try:
+    AC._client = _fake("end_turn", [_NS(type="thinking", thinking=""), _NS(type="text", text=json.dumps(reply))])
+    f5, a5, u5 = NS.score_native(RawPDFData(full_text="offer letter"))
+    assert _sent["thinking"] == {"type": "between_tools"} and _sent["max_tokens"] == 16000
+    assert "fallbacks" not in _sent and "betas" not in _sent and "extra_body" not in _sent
+    assert u5["model"] == "claude-sonnet-5-5" and f5.company_name == "X" and not a5.analysis_failed
+    AC._client = _fake("refusal", [])
+    _, a6, _ = NS.score_native(RawPDFData(full_text="offer letter"))
+    assert a6.analysis_failed and "declined" in a6.summary and "cyber" in a6.summary
+    AC._client = _fake("max_tokens", [_NS(type="text", text='{"extracted": {')])
+    _, a7, _ = NS.score_native(RawPDFData(full_text="offer letter"))
+    assert a7.analysis_failed and "cut off" in a7.summary
+finally:
+    AC._client, NS.NATIVE_MODEL = _saved_client, _saved_model
 
 print("OK - all core checks passed")

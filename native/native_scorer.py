@@ -19,7 +19,7 @@ from app.config import settings
 from app.models import (
     RawPDFData, ExtractedFields, SalaryBreakup, AIAnalysisResult, AnalysisFlag,
 )
-from app.ai_client import get_client
+from app.ai_client import get_client, no_thinking, MAX_TOKENS
 from app.checker import GENERIC_EMAIL_DOMAINS
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,20 @@ logger = logging.getLogger(__name__)
 # pin the SAME model as production (claude-sonnet-4-6) to isolate architecture only.
 import os
 NATIVE_MODEL = os.getenv("NATIVE_MODEL", settings.claude_model)
-_MAX_TOKENS = 3000  # concise reasonings fit well under this; hard ceiling so we never pay for runaway output
+# USD per MTok: (input, output, cache read). 5-minute cache write = 1.25 x input.
+PRICES_USD = {"claude-sonnet-5-5": (2.0, 10.0, 0.10), "claude-sonnet-4-6": (3.0, 15.0, 0.30),
+              "claude-opus-4-8": (5.0, 25.0, 0.50)}
+
+
+def cost_usd(u: dict) -> float:
+    """Cost of one call from its usage dict (input/output/cache_write/cache_read tokens)."""
+    if not u:
+        return 0.0
+    pin, pout, pread = PRICES_USD.get(u.get("model"), (3.0, 15.0, 0.30))
+    return (u.get("input", 0) * pin + u.get("output", 0) * pout
+            + u.get("cache_write", 0) * pin * 1.25 + u.get("cache_read", 0) * pread) / 1e6
+
+
 
 _SYSTEM = """You are OfferVerify, a forensic analyzer of Indian employment offer letters. You receive ONE
 offer-letter PDF (rendered page images + its raw text) plus deterministic FORENSIC SIGNALS computed
@@ -205,6 +218,12 @@ def _v2(s: str) -> str:
                     "                              finding and no deduction.", s, flags=_re.S)
     assert n == 1, "v2 swap failed: author rule"
     swaps = [
+        ('BREVITY (cost): keep every pillar "reasoning" to AT MOST 2 sentences (~40 words) — state the decisive\nfinding and what justifies the score, nothing more.', 'BREVITY (cost): every pillar "reasoning" is ONE short line (max 12 words) — the decisive fact only.'),
+        (',\n  "company_online_reasoning": "<one line: is a company domain/website present in the letter?>",', ','),
+        ("""  • Created vs Modified — equal/near-equal = clean, no re-save (a small POSITIVE); Modified materially after
+    Created, or either date inconsistent with the offer date = edit signal (text_tampering).""",
+         """  • Created vs Modified — a file Modified long after Created (an old template re-saved) is NORMAL: never
+    deduct for it; the system reports it as a note."""),
         ("  • Author — compare to the issuing company (author/issuer rule under text_tampering).",
          "  • Author — informational only; never a finding."),
         ("""findings must not change — only the prose gets shorter. "findings": list EVERY distinct suspicious observation
@@ -217,12 +236,14 @@ Findings = only what YOU observed in the pages/text.""",
                              (Title/Author). An initial vs a full name ("Ravi K" / "Ravi Kumar") is NOT a mismatch.
   SALARY_IMPLAUSIBLE         a pay figure that cannot be right for its stated period (e.g. an "annual CTC" of
                              14,000 — a monthly-sized amount). Do NOT judge sums or arithmetic; the system does.
-  TEXT_EDIT_SIGNS            filled-in values in a different font/size/alignment from the template text
+  TEXT_EDIT_SIGNS            filled-in values in a different font/size/alignment from the template text.
+                             Handwritten values in the blanks of a printed form are normal — NOT a finding.
   PASTED_SIGNATURE_OR_STAMP  signature/stamp visibly pasted (hard edges, box background, resolution mismatch)
   ISSUER_MISMATCH            letterhead / stamp / sign-off / email domain name DIFFERENT companies (visible
                              content only — never metadata)
   CONTACT_SUSPICIOUS         HR contact on free mail or a look-alike of the company domain
-  DATES_INCONSISTENT         dates in the letter contradict each other (NOT age — the system checks age)
+  DATES_INCONSISTENT         dates in the letter contradict each other (NOT age — the system checks age).
+                             Signing/acceptance before the effective or joining date is normal — NOT a finding.
   PAYMENT_REQUESTED          candidate asked to pay a fee/deposit or share bank/OTP details — quote the exact
                              sentence from the letter in "detail"
   OTHER                      anything else worth a glance — shown as a note, never affects the verdict
@@ -270,18 +291,17 @@ def _v2_salary(s: str) -> str:
          """company_domain = the company's OWN domain only — never a free-mail provider (gmail/yahoo/outlook/…); null if none.
 offer_date = the letter's OWN issue date as printed (e.g. its "Date:" line). Never the effective, joining or
 acceptance date. null if the letter prints no issue date of its own.
-salary_rows = EVERY printed amount, one row per amount (a table with monthly AND annual columns gives two rows
-per label), as [label, section, category, period, raw, handwritten]:
-  label    as printed ("Basic", "HRA", "Sub Total (A)")
-  section  "body" for amounts in the letter's sentences, else the table/annexure heading as printed
-  category earning | deduction | employer_contribution | benefit | variable | gross_total | deduction_total |
-           net | ctc | subtotal (any other subtotal/total row) | other
-  period   monthly | annual | hourly | one_time
-  raw      the amount EXACTLY as printed ("17,139", "2.05 L", "Nil") — never converted or recomputed
-  handwritten  true if the amount is written by hand
+salary_table = EVERY printed amount, grouped by section:
+  [{"s": "<section heading as printed, or body for amounts in sentences>", "p": ["monthly","annual"],
+    "r": [["Basic Pay","e","17,139","205,668"], ...]}]
+  p   the period of each amount column, in order: monthly | annual | hourly | one_time
+  r   rows: [label as printed, category code, one raw amount per column of p] — amounts EXACTLY as printed
+      ("17,139", "2.05 L", "Nil", "NA"); append "h" as a last element if the amounts are handwritten
+  category codes: e earning, d deduction, ec employer contribution, b benefit, v variable, g gross total,
+      dt deduction total, n net, c CTC, s other subtotal/total, o other
 pay_basis = monthly | annual | hourly | mixed (how the letter states pay)."""),
         ('''    "salary": {"ctc_annual": null,''',
-         '''    "pay_basis": null, "salary_rows": [],
+         '''    "pay_basis": null, "salary_table": [],
     "salary": {"ctc_annual": null,'''),
     ]
     for old, new in swaps:
@@ -409,15 +429,18 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
         except Exception:
             pass
 
+    # No server-side fallback: if the model declines, the letter goes to MANUAL REVIEW with the
+    # reason - it is never silently re-scored by a different model.
     resp = get_client().messages.create(
         model=NATIVE_MODEL,
-        # salary_rows can add ~40 rows of output; ceiling only, unused tokens aren't billed
-        max_tokens=_MAX_TOKENS + (3000 if settings.salary_v2 in ("shadow", "on") else 0),
+        max_tokens=MAX_TOKENS,
         messages=[{"role": "user", "content": content}],
+        **no_thinking(NATIVE_MODEL),
     )
     u = resp.usage
     usage = {
-        "model": NATIVE_MODEL,
+        "model": resp.model,                      # the model that actually answered
+        "stop_reason": resp.stop_reason,
         "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0,
         "cache_read":  getattr(u, "cache_read_input_tokens", 0) or 0,
         "input":  u.input_tokens,
@@ -425,9 +448,17 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
     }
     logger.info(f"[NATIVE CACHE] {usage}")
 
-    text = resp.content[0].text
+    text = "".join(b.text for b in resp.content if b.type == "text")
     usage["raw_reply"] = text  # for run_native's per-run dump / --replay
-    return _parse(text, usage)
+    fields, analysis, usage = _parse(text, usage)
+    if resp.stop_reason in ("refusal", "max_tokens"):
+        why = (f"the model declined to analyse this letter (refusal: "
+               f"{getattr(getattr(resp, 'stop_details', None), 'category', None) or 'unspecified'})"
+               if resp.stop_reason == "refusal" else f"the reply was cut off at {MAX_TOKENS} tokens")
+        logger.warning(f"[NATIVE] scoring incomplete: {why}")
+        analysis.analysis_failed = True
+        analysis.summary = f"AI scoring incomplete: {why}."
+    return fields, analysis, usage
 
 
 def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, dict]:
@@ -460,7 +491,7 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         contract_end_date=ex.get("contract_end_date"),
         employment_type_evidence=ex.get("employment_type_evidence"),
         pay_basis=ex.get("pay_basis"),
-        salary_rows=ex.get("salary_rows") if isinstance(ex.get("salary_rows"), list) else [],
+        salary_rows=_salary_rows(ex),
         salary=SalaryBreakup(
             ctc_annual=_f(sal.get("ctc_annual")), gross_monthly=_f(sal.get("gross_monthly")),
             net_monthly=_f(sal.get("net_monthly")), basic=_f(sal.get("basic")), hra=_f(sal.get("hra")),
@@ -498,6 +529,31 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         flags=_findings(data.get("findings")),
     )
     return fields, analysis, usage
+
+
+_CAT = {"e": "earning", "d": "deduction", "ec": "employer_contribution", "b": "benefit", "v": "variable",
+        "g": "gross_total", "dt": "deduction_total", "n": "net", "c": "ctc", "s": "subtotal", "o": "other"}
+
+
+def _salary_rows(ex: dict) -> list:
+    """Expand the compact salary_table to the row format app/salary.py checks:
+    [label, section, category, period, raw, handwritten]. Old salary_rows pass through."""
+    if isinstance(ex.get("salary_rows"), list):
+        return ex["salary_rows"]
+    rows = []
+    for sec in ex.get("salary_table") or []:
+        if not isinstance(sec, dict):
+            continue
+        periods = sec.get("p") or ["monthly"]
+        for r in sec.get("r") or []:
+            if not isinstance(r, list) or len(r) < 3:
+                continue
+            hand = r[-1] == "h"
+            label, cat, amounts = r[0], _CAT.get(str(r[1]).lower(), "other"), r[2:len(r) - hand]
+            for period, raw in zip(periods, amounts):
+                if raw is not None and str(raw).strip() != "":
+                    rows.append([label, sec.get("s"), cat, period, raw, hand])
+    return rows
 
 
 def _findings(items) -> list:
