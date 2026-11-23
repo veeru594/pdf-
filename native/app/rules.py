@@ -753,11 +753,14 @@ def compute_final_score(
     summary, notes, salary_check = analysis.summary, [], {}
     if settings.findings_v2:
         from app import findings as F
+        _emp_note = F.normalize_employment(fields, raw.full_text) if settings.stage_c else None
         _fs = F.collect_findings(
             fields=fields, raw=raw, analysis=analysis, dns=dns, company_online=company_online,
             date_logic=date_logic, salary_math=salary_math, completeness=completeness,
             template_found=template_found, has_conservative=has_conservative,
             online_unverifiable=_online_unverifiable, total_raw=total_raw, as_of=as_of)
+        if _emp_note:
+            _fs.append(F._f("OTHER", _emp_note, title="Employment type not stated in the letter"))
         if settings.salary_v2 in ("shadow", "on"):
             from app import salary as S
             _ocr, _photo = F.scan_source(raw)

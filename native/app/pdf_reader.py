@@ -33,6 +33,8 @@ def read_pdf(file_bytes: bytes, as_of: Optional[datetime] = None) -> RawPDFData:
     result.rendered_pages = _render_pages(file_bytes, result)
     result.signature_crop = _render_signature_crop(file_bytes, result)
     result.composite_artifacts = _scan_composite_forgery(file_bytes, result)
+    from app.esign import check as _esign_check
+    result.esign = _esign_check(file_bytes)
 
     return result
 
@@ -419,6 +421,8 @@ def _render_pages(file_bytes: bytes, result: RawPDFData) -> list[str]:
         seen2: set[int] = set()
         ordered = [p for p in pages_to_render if not (p in seen2 or seen2.add(p))]
 
+        result.page_count = n
+        result.rendered_page_numbers = [p + 1 for p in ordered]
         mat = fitz.Matrix(1.5, 1.5)
         for page_num in ordered:
             page = doc[page_num]
@@ -463,6 +467,7 @@ def _render_signature_crop(file_bytes: bytes, result: RawPDFData) -> Optional[st
         for i in range(n):
             if any(kw in doc[i].get_text().lower() for kw in _SIGNATURE_KW):
                 sig_page = i  # keep the LAST match — sign-off is near the end
+        result.signature_crop_page = sig_page + 1
         page = doc[sig_page]
 
         # Clip to the lower 45% of the page (where signatures/sign-off sit) and

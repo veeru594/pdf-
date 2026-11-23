@@ -293,10 +293,58 @@ pay_basis = monthly | annual | hourly | mixed (how the letter states pay)."""),
 _SYSTEM_V2_SALARY = _v2_salary(_SYSTEM_V2)
 
 
+def _stage_c(s: str) -> str:
+    """Employment type: an enum, read only from what the letter states (with evidence)."""
+    old_rule = """EMPLOYMENT TYPE: do NOT label "Contract" from the word "contract" in termination clauses ("contract of
+  employment" is generic). Label Permanent if it mentions retirement age / confirmation-after-probation /
+  PF / gratuity / long-form termination. Label Contract/Fixed-term ONLY with an explicit end date or duration.
+  Label Trainee if the title has Trainee/GET/MT or a training period precedes probation."""
+    new_rule = """EMPLOYMENT TYPE: employment_type is EXACTLY one of Permanent | Fixed-Term | Trainee | Intern | Part-Time |
+  Consultant | Not stated, taken ONLY from what the letter states:
+  Fixed-Term = an explicit fixed term, end date or duration ("fixed term", "for a period of 11 months").
+  Permanent  = the letter says permanent/regular employment, OR states probation followed by confirmation,
+               OR states a retirement age. NEVER infer Permanent from PF, gratuity, leave or termination clauses.
+  Trainee / Intern / Part-Time / Consultant = stated in the title or terms.
+  Not stated = none of the above is written. The word "contract" alone ("contract of employment") is generic.
+  employment_type_evidence = the exact phrase from the letter you relied on (null for Not stated)."""
+    schema_old = '"employment_type": null, "work_location": null,'
+    schema_new = '"employment_type": null, "employment_type_evidence": null, "work_location": null,'
+    esign_old = "  OTHER                      anything else worth a glance — shown as a note, never affects the verdict"
+    esign_new = ("  ESIGN_SHOWN                an e-signature / digital-signature box or stamp is visible (Aadhaar eSign,\n"
+                 "                             DSC, \"Digitally signed by\") — the system checks whether it is really embedded\n"
+                 + esign_old)
+    for old, new in ((old_rule, new_rule), (schema_old, schema_new), (esign_old, esign_new)):
+        assert s.count(old) == 1, f"stage_c swap failed: {old[:50]!r}"
+        s = s.replace(old, new)
+    return s
+
+
+_SYSTEM_V2_C = _stage_c(_SYSTEM_V2)
+_SYSTEM_V2_SALARY_C = _stage_c(_SYSTEM_V2_SALARY)
+
+
 def _system() -> str:
-    if settings.findings_v2 and settings.salary_v2 in ("shadow", "on"):
+    salary = settings.salary_v2 in ("shadow", "on")
+    if settings.findings_v2 and settings.stage_c:
+        return _SYSTEM_V2_SALARY_C if salary else _SYSTEM_V2_C
+    if settings.findings_v2 and salary:
         return _SYSTEM_V2_SALARY
     return _SYSTEM_V2 if settings.findings_v2 else _SYSTEM
+
+
+def _page_note(raw) -> str:
+    if not (settings.findings_v2 and settings.stage_c and raw.page_count):
+        return ""
+    shown = ", ".join(map(str, raw.rendered_page_numbers))
+    return (f"Pages: the PDF has {raw.page_count} page(s); the images attached are page(s) {shown} "
+            f"(each image is labelled). Never state a page count other than {raw.page_count}.\n")
+
+
+def _page_labels(raw) -> list:
+    if not (settings.findings_v2 and settings.stage_c and raw.page_count
+            and len(raw.rendered_page_numbers) == len(raw.rendered_pages or [])):
+        return []
+    return [f"[Page {p} of {raw.page_count}]" for p in raw.rendered_page_numbers]
 
 
 def score_native(raw: RawPDFData) -> tuple[ExtractedFields, AIAnalysisResult, dict]:
@@ -325,7 +373,7 @@ Created: {raw.metadata.created_date or 'Unknown'}
 Modified: {raw.metadata.modified_date or 'Unknown'}
 Online editor: {raw.metadata.online_edit_tool or 'None'}
 Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
-
+{_page_note(raw)}
 === FORENSIC SIGNALS (deterministic — TRUE facts you cannot see in the image) ===
 {json.dumps(forensic, indent=2, default=str)}
 
@@ -339,7 +387,10 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
     # rendered_pages / signature_crop are stored as data URLs (data:image/png;base64,...)
     # — strip the prefix and drop any page over Anthropic's 5 MB/image limit.
     MAX_IMAGE_BYTES = 5 * 1024 * 1024
-    for du in (raw.rendered_pages or []):
+    labels = _page_labels(raw)
+    for i, du in enumerate(raw.rendered_pages or []):
+        if labels:   # stage_c: tell the model which page each image is
+            content.append({"type": "text", "text": labels[i]})
         b64 = du.split(",", 1)[1] if "," in du else du
         try:
             if len(base64.b64decode(b64, validate=False)) <= MAX_IMAGE_BYTES:
@@ -348,6 +399,8 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
         except Exception:
             pass
     if raw.signature_crop:
+        if labels:
+            content.append({"type": "text", "text": f"[Signature close-up, lower part of page {raw.signature_crop_page}]"})
         sc = raw.signature_crop.split(",", 1)[1] if "," in raw.signature_crop else raw.signature_crop
         try:
             if len(base64.b64decode(sc, validate=False)) <= MAX_IMAGE_BYTES:
@@ -405,6 +458,7 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         hr_name=ex.get("hr_name"), hr_designation=ex.get("hr_designation"), hr_email=ex.get("hr_email"),
         offer_date=ex.get("offer_date"), joining_date=ex.get("joining_date"),
         contract_end_date=ex.get("contract_end_date"),
+        employment_type_evidence=ex.get("employment_type_evidence"),
         pay_basis=ex.get("pay_basis"),
         salary_rows=ex.get("salary_rows") if isinstance(ex.get("salary_rows"), list) else [],
         salary=SalaryBreakup(

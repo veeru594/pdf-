@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     findings_v2: bool = False
     # Stage B salary reconciliation (needs findings_v2): off | shadow | on. Env: SALARY_V2=shadow
     salary_v2: str = "off"
+    # Stage C (needs findings_v2): page labels, employment-type enum, e-sign check,
+    # stricter online check. Env: STAGE_C=1
+    stage_c: bool = False
 
     # ── DATE LOGIC ──────────────────────────────────────────────
     min_joining_gap_days: int = 1         # gaps above 0 are valid (short is flagged)

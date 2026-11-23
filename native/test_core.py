@@ -157,4 +157,69 @@ assert [f.code for f in sal_findings(hand, shadow=True)] == ["SAL_VERIFY_IMAGE"]
 assert sal_findings(hand, shadow=True)[0].severity == "info"            # shadow never touches the verdict
 assert sal_findings(hand, shadow=False)[0].severity == "yellow"
 
+# 8. Stage C: employment-type enum + evidence guard, page labels, embedded e-sign.
+import os
+import native_scorer as NS
+from app.esign import check as esign_check
+ef = ExtractedFields(employment_type="Contract/Fixed-term", employment_type_evidence="appoint you for a fixed term")
+assert F.normalize_employment(ef, "We appoint you for a   fixed term of 11 months") is None and ef.employment_type == "Fixed-Term"
+ef = ExtractedFields(employment_type="Permanent", employment_type_evidence=None)      # inferred, no evidence
+assert F.normalize_employment(ef, "PF and gratuity as per Act") and ef.employment_type == "Not stated"
+ef = ExtractedFields(employment_type="Permanent", employment_type_evidence="on probation for six months ... confirmation of your services")
+assert F.normalize_employment(ef, "You will be on probation for Six Months. Extension of probation / confirmation of your services") is None
+assert ef.employment_type == "Permanent"                                              # "..." joins two passages
+ef = ExtractedFields(employment_type="Fixed-Term", employment_type_evidence="shall come to an end automatically on 31-12-2026")
+assert F.normalize_employment(ef, "shall come to an endautomatically on 31-12-2026") is None   # merged words
+ef = ExtractedFields(employment_type="Permanent", employment_type_evidence="permanent employee of the company")
+assert F.normalize_employment(ef, "PF and gratuity as per Act") and ef.employment_type == "Not stated"  # made-up quote
+rp = RawPDFData(page_count=5, rendered_page_numbers=[1, 2, 5], rendered_pages=["a", "b", "c"])
+settings.findings_v2, settings.stage_c = True, True
+try:
+    assert NS._page_labels(rp) == ["[Page 1 of 5]", "[Page 2 of 5]", "[Page 5 of 5]"]
+    assert "has 5 page(s)" in NS._page_note(rp) and "employment_type_evidence" in NS._system()
+finally:
+    settings.findings_v2, settings.stage_c = False, False
+assert NS._page_labels(rp) == [] and NS._page_note(rp) == ""                         # switch off: unchanged
+assert esign_check(b"%PDF-1.4 no signature here") == []
+_f2 = None
+if os.getenv("FIXTURE_DIR"):          # the real signed fixture (F2), when the local folder is set
+    try:
+        import run_native
+        _f2 = open(run_native.find_pdf("8bf7053c95ac7edabe866a0e91f85d56ac31188585c968266329ec421e9b5b70"), "rb").read()
+    except FileNotFoundError:
+        pass
+if _f2:
+    s = esign_check(_f2)[0]
+    assert s["covers_file"] and s["digest_ok"] and s["self_issued"] and s["signer"]
+    t = bytearray(_f2); t[len(_f2) // 4] ^= 1
+    assert esign_check(bytes(t))[0]["digest_ok"] is False                              # altered -> red
+    assert esign_check(_f2 + b"\n%x\n")[0]["covers_file"] is False                     # appended -> yellow
+
+# 9. Stage C online check: official site found independently; contacts compared locally.
+import app.checker as CK
+_saved = (CK._official_domain, CK._site_text, CK._try_dns_guess, CK._try_wikipedia, CK._try_duckduckgo)
+CK._official_domain = lambda name: ("acme-group.com", "wikidata")
+CK._site_text = lambda d: "Head office: 4th Floor, Andheri East, Mumbai 400 069. Tel +91 22 4000 1234"
+try:
+    c = CK.verify_contacts("Acme Group India Pvt Ltd", "acme-group.co.in", "022-40001234", "Andheri East, Mumbai 400069")
+    assert c["domain_match"] and c["phone_on_site"] and c["pin_on_site"]           # .co.in subsidiary = same brand
+    c = CK.verify_contacts("Acme Group India Pvt Ltd", "acme-careers.in", "98480 12345", "Pune 411001")
+    assert c["domain_match"] is False and c["phone_on_site"] is False and c["pin_on_site"] is False
+    settings.findings_v2, settings.stage_c = True, True
+    CK._try_dns_guess = lambda n: CompanyOnlineResult(found=True, score=4, note="DNS-guess hit: acme.com resolves")
+    CK._try_wikipedia = CK._try_duckduckgo = lambda n, e: None
+    assert CK._presence("Acme Widgets", None).found is False                         # guess is never "found"
+    co = CompanyOnlineResult(found=True, checked=True, contact=c)
+    fs = F.collect_findings(fields=ExtractedFields(company_name="Acme", company_domain="acme-careers.in"),
+                            raw=RawPDFData(full_text="x"), analysis=analysis.model_copy(update={"flags": []}),
+                            dns=DnsResult(domain="acme-careers.in", dns_valid=True, mx_records_exist=True),
+                            company_online=co, date_logic={}, salary_math={}, completeness=1.0, template_found=[],
+                            has_conservative=False, online_unverifiable=False, total_raw=90, as_of=datetime(2026, 11, 23))
+    codes = {f.code: f.severity for f in fs}
+    assert codes.get("DOMAIN_NOT_OFFICIAL") == "yellow" and codes.get("CONTACT_NOT_ON_SITE") == "yellow"
+finally:
+    CK._official_domain, CK._site_text, CK._try_dns_guess, CK._try_wikipedia, CK._try_duckduckgo = _saved
+    settings.findings_v2, settings.stage_c = False, False
+assert CK._presence.__name__ == "_presence"
+
 print("OK - all core checks passed")

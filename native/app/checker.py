@@ -16,6 +16,7 @@ import requests
 import dns.resolver
 from typing import Optional
 from app.models import DnsResult, CompanyOnlineResult
+from app.config import settings
 
 
 UA = (
@@ -120,6 +121,23 @@ def check_domain(domain: Optional[str]) -> DnsResult:
 def check_company_online(
     company_name: Optional[str],
     domain: Optional[str] = None,
+    phone: Optional[str] = None,
+    address: Optional[str] = None,
+) -> CompanyOnlineResult:
+    """Presence check; under Stage C also compares the letter's contacts with the
+    official site (phone/address are compared locally, never sent anywhere)."""
+    res = _presence(company_name, domain)
+    if settings.findings_v2 and settings.stage_c:
+        try:
+            res.contact = verify_contacts(company_name, domain, phone, address)
+        except Exception as e:
+            res.contact = {"error": str(e)[:120]}
+    return res
+
+
+def _presence(
+    company_name: Optional[str],
+    domain: Optional[str] = None,
 ) -> CompanyOnlineResult:
     """
     Layered online presence check.  Stops at the first method that confirms.
@@ -175,9 +193,13 @@ def check_company_online(
         # A guess miss tells us nothing about the real company, so it does NOT
         # count toward verify_attempts / the "did we genuinely check" decision.
         result = _try_dns_guess(company_name)
-        if result:
+        if result and settings.findings_v2 and settings.stage_c:
+            # Stage C: a GUESSED domain resolving proves nothing about this company — never "found".
+            attempted.append(f"DNS-guess ({result.note}; not counted)")
+        elif result:
             return result
-        attempted.append("DNS-guess")
+        else:
+            attempted.append("DNS-guess")
 
     # ── Decide: did we genuinely check, or were we blocked by errors? ──
     # If every attempt raised a network/system error (zero attempts ran cleanly
@@ -261,7 +283,11 @@ def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineRes
             hits = r.json().get("query", {}).get("search", [])
             for hit in hits:
                 title = (hit.get("title") or "").lower()
-                if company_name.lower() in title or title in company_name.lower():
+                if settings.findings_v2 and settings.stage_c:
+                    ok = _brand(title) == _brand(company_name)   # Stage C: exact name, not substring
+                else:
+                    ok = company_name.lower() in title or title in company_name.lower()
+                if ok:
                     return CompanyOnlineResult(
                         found=True,
                         score=7,
@@ -327,3 +353,103 @@ def _try_dns_guess(company_name: str) -> Optional[CompanyOnlineResult]:
         except Exception:
             continue
     return None
+
+
+# ── Stage C: official site (found independently) vs the letter's contacts ──────
+# The letter's phone/address are compared LOCALLY and never sent anywhere; only the
+# company name goes to Wikidata / DuckDuckGo (as the presence check above already does).
+_LEGAL = re.compile(r"\b(pvt|private|ltd|limited|llp|inc|corp|corporation|co|company|india|the)\b\.?", re.I)
+_SUFFIXES = ("co.in", "org.in", "net.in", "gov.in", "ac.in", "co.uk", "com", "in", "org", "net", "co", "io",
+             "ai", "biz", "info", "us", "uk")
+_AGGREGATORS = ("linkedin.", "facebook.", "wikipedia.", "zaubacorp.", "tofler.", "indiamart.", "justdial.",
+                "glassdoor.", "naukri.", "ambitionbox.", "instagram.", "twitter.", "x.com", "youtube.",
+                "crunchbase.", "thecompanycheck.", "falconebiz.", "duckduckgo.", "google.", "bing.")
+_PIN = re.compile(r"(?<!\d)([1-9]\d{2})\s?(\d{3})(?!\d)")
+
+
+def _brand(s: str) -> str:
+    """'Compass Group India Pvt. Ltd.' -> 'compassgroup'; domains: 'compass-group.co.in' -> 'compassgroup'."""
+    s = (s or "").lower().strip()
+    if "." in s and " " not in s:                       # a domain
+        s = re.sub(r"^https?://", "", s).split("/")[0].removeprefix("www.")
+        for suf in _SUFFIXES:
+            if s.endswith("." + suf):
+                s = s[: -len(suf) - 1]
+                break
+        s = s.split(".")[-1]
+    return re.sub(r"[^a-z0-9]", "", _LEGAL.sub(" ", s))
+
+
+def _official_domain(company_name: str) -> tuple[Optional[str], str]:
+    """(domain, source). Wikidata 'official website' (P856) first, then the first
+    non-aggregator DuckDuckGo result. Never the letter's own domain."""
+    brand = _brand(company_name)
+    try:
+        r = requests.get("https://www.wikidata.org/w/api.php", headers=HEADERS, timeout=8, params={
+            "action": "wbsearchentities", "search": company_name, "language": "en", "type": "item",
+            "limit": 5, "format": "json"})
+        for hit in r.json().get("search", []):
+            label = _brand(hit.get("label") or "")
+            if not label or not (label == brand or brand.startswith(label)):   # parent brand allowed
+                continue
+            e = requests.get("https://www.wikidata.org/w/api.php", headers=HEADERS, timeout=8, params={
+                "action": "wbgetentities", "ids": hit["id"], "props": "claims", "format": "json"}).json()
+            for c in e["entities"][hit["id"]].get("claims", {}).get("P856", []):
+                url = c["mainsnak"].get("datavalue", {}).get("value")
+                if url:
+                    return re.sub(r"^https?://", "", url).split("/")[0].removeprefix("www."), "wikidata"
+    except Exception:
+        pass
+    try:
+        r = requests.post("https://html.duckduckgo.com/html/", data={"q": f"{company_name} official website"},
+                          headers=HEADERS, timeout=8)
+        for href in re.findall(r'class="result__url"[^>]*>\s*([^<\s]+)', r.text):
+            d = href.strip().lower().removeprefix("www.").split("/")[0]
+            if d and not any(a in d for a in _AGGREGATORS) and _brand(d) and _brand(d) in brand:
+                return d, "search"
+    except Exception:
+        pass
+    return None, ""
+
+
+def _site_text(domain: str) -> Optional[str]:
+    text = ""
+    for path in ("", "/contact", "/contact-us", "/contactus"):
+        for scheme in ("https://", "https://www.", "http://"):
+            try:
+                r = requests.get(f"{scheme}{domain}{path}", headers=HEADERS, timeout=8, allow_redirects=True)
+                if r.status_code == 200 and len(r.text) > 500:
+                    text += " " + r.text
+                    break
+            except Exception:
+                continue
+    return text or None
+
+
+def verify_contacts(company_name: Optional[str], letter_domain: Optional[str],
+                    letter_phone: Optional[str], letter_address: Optional[str]) -> dict:
+    """Stage C. Compare the letter's domain / phone / PIN code with the official site.
+    Returns a plain dict stored on CompanyOnlineResult.contact (replays stay deterministic)."""
+    out = {"official_domain": None, "source": "", "domain_match": None, "site_fetched": False,
+           "phone_on_site": None, "pin_on_site": None}
+    if not company_name:
+        return out
+    official, out["source"] = _official_domain(company_name)
+    out["official_domain"] = official
+    if not official:
+        return out
+    if letter_domain and letter_domain.lower() not in GENERIC_EMAIL_DOMAINS:
+        out["domain_match"] = _brand(letter_domain) == _brand(official)
+    site = _site_text(official)
+    out["site_fetched"] = bool(site)
+    if not site:
+        return out
+    digits = re.sub(r"\D", "", site)
+    phone = re.sub(r"\D", "", letter_phone or "")
+    if len(phone) >= 8:
+        out["phone_on_site"] = phone[-8:] in digits
+    pins = {"".join(m) for m in _PIN.findall(letter_address or "")}
+    if pins:
+        site_pins = {"".join(m) for m in _PIN.findall(site)}
+        out["pin_on_site"] = bool(pins & site_pins)
+    return out

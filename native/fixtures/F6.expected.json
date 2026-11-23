@@ -9,7 +9,7 @@
     "extracted.offer_date": "2026-04-02",
     "extracted.joining_date": "2026-04-06",
     "extracted.company_cin": "33AASFV0588N1ZC",
-    "extracted.employment_type": null,
+    "extracted.employment_type": "Not stated",
     "page_count": 1,
     "salary_check.checks.C2.status": [
       "pass",

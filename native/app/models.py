@@ -44,6 +44,10 @@ class RawPDFData(BaseModel):
     rendered_pages: list[str] = []   # base64 PNG renders of key pages (first + last + page 2 if exists)
     placeholder_scan: list[dict] = []  # per-page unfilled placeholder findings
     tamper_artifacts: list[str] = []  # edit traces, e.g. a date floating as its own body line
+    page_count: int = 0                       # real number of pages in the PDF
+    esign: list = []                          # app/esign.check(): embedded signatures (local, no API)
+    rendered_page_numbers: list[int] = []     # 1-based page numbers of rendered_pages, in order
+    signature_crop_page: Optional[int] = None # 1-based page the signature close-up was cut from
     signature_crop: Optional[str] = None  # high-res base64 PNG close-up of the signature zone (Option A)
     composite_artifacts: list[str] = []  # layered-forgery traces: blank letterhead + pasted sig/stamp + overlaid vector text
 
@@ -90,6 +94,7 @@ class ExtractedFields(BaseModel):
     department: Optional[str] = None
     reporting_to: Optional[str] = None
     employment_type: Optional[str] = None
+    employment_type_evidence: Optional[str] = None   # stage_c: exact phrase the type was read from
     work_location: Optional[str] = None
     hr_name: Optional[str] = None
     hr_designation: Optional[str] = None
@@ -193,6 +198,7 @@ class CompanyOnlineResult(BaseModel):
     # could NOT actually check. Distinct from found=False with checked=True,
     # which means we searched and genuinely found no presence.
     checked: bool = True
+    contact: dict = {}   # stage_c: checker.verify_contacts() — official site vs the letter's contacts
 
 
 # ── FINAL RESULT ────────────────────────────────────────────────

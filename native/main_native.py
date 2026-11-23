@@ -83,7 +83,8 @@ async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, star
 
     dns, company_online, date_logic, salary_math, completeness = await asyncio.gather(
         asyncio.to_thread(check_domain,         fields.company_domain or ""),
-        asyncio.to_thread(check_company_online, fields.company_name, fields.company_domain),
+        asyncio.to_thread(check_company_online, fields.company_name, fields.company_domain,
+                          fields.company_phone, fields.company_address),
         asyncio.to_thread(compute_date_logic,   fields),
         asyncio.to_thread(compute_salary_math,  fields),
         asyncio.to_thread(compute_completeness, fields, raw),

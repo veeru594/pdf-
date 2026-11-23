@@ -54,6 +54,16 @@ CODES = {
     "DATES_INCONSISTENT":         ("yellow", "Dates contradict each other", "llm"),
     "PAYMENT_REQUESTED":          ("yellow", "Candidate asked to pay or share bank details", "llm"),  # red if quoted
     # ── salary reconciliation (Stage B, app/salary.py) ──
+    "ESIGN_DIGEST_MISMATCH":      ("red",    "Signed content altered after signing", "code"),
+    "ESIGN_CHANGED_AFTER_SIGNING": ("yellow", "PDF changed after it was signed", "code"),
+    "ESIGN_INTACT":               ("info",   "Embedded digital signature intact", "code"),
+    "ESIGN_IMAGE_ONLY":           ("info",   "E-sign shown as image only - not verifiable", "code"),
+    "ESIGN_SHOWN":                ("info",   "E-sign box visible", "llm"),
+    "DOMAIN_NOT_OFFICIAL":        ("yellow", "Letter's domain is not the company's official domain", "code"),
+    "CONTACT_NOT_ON_SITE":        ("yellow", "Letter's contact details not on the official site", "code"),
+    "CONTACT_MATCHES_SITE":       ("info",   "Letter's contact details match the official site", "code"),
+    "SITE_UNREACHABLE":           ("info",   "Official site could not be fetched", "code"),
+    "EMPLOYMENT_TYPE_CONFLICT":   ("yellow", "Employment type contradicts the letter's terms", "code"),
     "SAL_PERIOD_MISMATCH":        ("yellow", "Annual pay is not 12 x monthly", "code"),
     "SAL_GROSS_MISMATCH":         ("yellow", "Earnings do not add up to gross", "code"),
     "SAL_DEDUCTION_MISMATCH":     ("yellow", "Deductions do not add up to their total", "code"),
@@ -83,6 +93,31 @@ def _f(code, detail="", title=None, source="code", severity=None) -> AnalysisFla
     sev, default_title, _ = CODES[code]
     return AnalysisFlag(code=code, severity=severity or sev, title=title or default_title,
                         detail=detail, source=source)
+
+
+EMPLOYMENT_TYPES = ("Permanent", "Fixed-Term", "Trainee", "Intern", "Part-Time", "Consultant", "Not stated")
+_EMP_MAP = [(r"fixed|contract|temporar|tenure|term\b", "Fixed-Term"), (r"intern", "Intern"),
+            (r"trainee|apprentic|\bget\b|\bmt\b", "Trainee"), (r"part", "Part-Time"),
+            (r"consult|retainer|freelanc", "Consultant"), (r"permanent|regular", "Permanent")]
+
+
+def normalize_employment(fields, text: str) -> Optional[str]:
+    """Stage C: map to the enum and require the model's evidence phrase to be in the letter
+    text; no evidence (an inference) -> 'Not stated'. Mutates fields.employment_type.
+    Returns a note string when the model's answer was overridden."""
+    raw_type = (fields.employment_type or "").strip()
+    enum = next((e for pat, e in _EMP_MAP if re.search(pat, raw_type, re.I)), "Not stated")
+    # Compare letters+digits only (text layers merge words: "endautomatically"), and let the
+    # model join passages with "..." — every fragment must still be in the letter.
+    squash = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    frags = [squash(f) for f in re.split(r"\.{3}|…", fields.employment_type_evidence or "") if len(squash(f)) >= 6]
+    found = bool(frags) and all(f in squash(text) for f in frags)
+    note = None
+    if enum != "Not stated" and not found:
+        note = f"Model said '{raw_type}' but its evidence is not in the letter text - treated as Not stated."
+        enum = "Not stated"
+    fields.employment_type = enum
+    return note
 
 
 def scan_source(raw) -> tuple[bool, bool]:
@@ -196,6 +231,8 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
                           title=f"Offer age: {days} days"))
 
     end = _date(getattr(fields, "contract_end_date", None))
+    if settings.stage_c and fields.employment_type == "Permanent" and end:
+        out.append(_f("EMPLOYMENT_TYPE_CONFLICT", f"Read as Permanent, but a contract end date {end:%Y-%m-%d} is stated."))
     if end and end < now:
         out.append(_f("CONTRACT_ENDED", f"Contract end date {end:%Y-%m-%d} is before {now:%Y-%m-%d} - the term has ended."))
 
@@ -207,6 +244,20 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
     if created and join and editor_made and created > join:
         out.append(_f("PDF_CREATED_AFTER_JOINING",
                       f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Ask HR why."))
+
+    sigs = getattr(raw, "esign", None) or []
+    if settings.stage_c and sigs:
+        if any(s["digest_ok"] is False for s in sigs):
+            out.append(_f("ESIGN_DIGEST_MISMATCH", "A hash of the signed bytes is not in the signature - content changed after signing."))
+        elif not any(s["covers_file"] for s in sigs):
+            out.append(_f("ESIGN_CHANGED_AFTER_SIGNING", "Bytes were added after the last signature (incremental edit)."))
+        else:
+            s = next(s for s in sigs if s["covers_file"])
+            who = s["signer"] or "unknown signer"
+            how = "self-issued certificate: proves the file is unchanged, not who signed" if s["self_issued"] \
+                else "certificate issued by a third party (identity not verified here)"
+            ok = "content unchanged since signing" if s["digest_ok"] else "digest could not be read"
+            out.append(_f("ESIGN_INTACT", f"Signed by '{who}'; covers the whole file; {ok}; {how}."))
 
     if ocr_used:
         out.append(_f("SCAN_LOW_CONFIDENCE",
@@ -222,6 +273,23 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
         out.append(_f("DOMAIN_NO_DNS", f"{dns.domain} - {dns.note or 'could not verify domain'}"))
     if dns.domain and dns.dns_valid and not dns.mx_records_exist:
         out.append(_f("NO_MX", f"{dns.domain} has no MX records"))
+
+    ct = getattr(company_online, "contact", None) or {}
+    if settings.stage_c and ct.get("official_domain"):
+        od = f"{ct['official_domain']} (from {ct.get('source')})"
+        if ct.get("domain_match") is False:
+            out.append(_f("DOMAIN_NOT_OFFICIAL", f"Letter uses {dns.domain or fields.company_domain}; official site is {od}."))
+        if not ct.get("site_fetched"):
+            out.append(_f("SITE_UNREACHABLE", f"{od} - contacts not compared (not treated as a negative)."))
+        else:
+            miss = [k for k in ("phone", "pin") if ct.get(f"{k}_on_site") is False]
+            hit = [k for k in ("phone", "pin") if ct.get(f"{k}_on_site") is True]
+            if miss:
+                out.append(_f("CONTACT_NOT_ON_SITE", f"Not found on {od}: " + ", ".join(
+                    {"phone": "phone number", "pin": "address PIN code"}[k] for k in miss) + "."))
+            elif hit:
+                out.append(_f("CONTACT_MATCHES_SITE", f"Found on {od}: " + ", ".join(
+                    {"phone": "phone number", "pin": "address PIN code"}[k] for k in hit) + "."))
 
     tool = next((t for t in _DESIGN_TOOLS if t.lower() in cw), None)
     if tool:
@@ -273,6 +341,12 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
     for lf in analysis.flags:
         if lf.code in CODES and lf.code not in LLM_CODES:
             continue                       # a code the system owns: the code check is the authority
+        if lf.code == "ESIGN_SHOWN":
+            if not sigs and "ESIGN_IMAGE_ONLY" not in owned:
+                out.append(_f("ESIGN_IMAGE_ONLY", f"{lf.detail} No signature is embedded in the PDF, so it cannot be verified.",
+                              source="llm"))
+                owned.add("ESIGN_IMAGE_ONLY")
+            continue
         code = lf.code if lf.code in LLM_CODES else "OTHER"
         if code in owned and code != "OTHER":
             continue

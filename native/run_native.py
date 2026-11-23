@@ -109,7 +109,8 @@ def run_one(path: str, as_of=None, replay: dict = None) -> dict:
         # ── THE ONE CALL: extraction + 8-pillar scoring ──
         fields, analysis, usage = score_native(raw)
         dns = check_domain(fields.company_domain or "")
-        company_online = check_company_online(fields.company_name, fields.company_domain)
+        company_online = check_company_online(fields.company_name, fields.company_domain,
+                                              fields.company_phone, fields.company_address)
     images = analyze_images(raw)
 
     # ── shared deterministic layers, on Claude's extraction ──
