@@ -35,7 +35,7 @@ from app.report_writer import _build_html, _report_filename
 from native_scorer import score_native, NATIVE_MODEL, cost_usd
 import hashlib, json as _json
 from native_prep import prepare_native
-from pdf_report import build_pdf, sections_html, report_html as build_report_html   # the route below is also named report_html
+from pdf_report import build_pdf
 import db as supabase_db
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -141,7 +141,7 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(500, f"Native pipeline error: {e}")
 
     src = file.filename or "unknown.pdf"
-    html = build_report_html(result, src) if result.report else _build_html(result, src)
+    html = _build_html(result, src)
     pdf_bytes = build_pdf(result, src)
 
     # Supabase is the durable store (survives a redeploy). Local disk is only
@@ -165,7 +165,6 @@ async def analyze(file: UploadFile = File(...)):
     payload = result.model_dump()
     payload["report_url"] = report_url
     payload["report_pdf_url"] = report_pdf_url
-    payload["report_sections_html"] = sections_html(result)
     _cache_put(key, payload)
     return JSONResponse(payload)
 
@@ -177,11 +176,12 @@ async def analyze(file: UploadFile = File(...)):
 # ponytail: memory + local disk; on Render the disk is wiped on redeploy, which is fine.
 CACHE_DIR = HERE / "reports" / "result_cache"     # git-ignored (reports/)
 _MEM: dict = {}
+_CACHE_VERSION = "2026-11-23.2"   # bump when scoring/report logic changes so old results are not served
 
 
 def _cache_key(data: bytes) -> str:
     from datetime import date
-    cfg = f"{NATIVE_MODEL}|{settings.findings_v2}|{settings.salary_v2}|{settings.stage_c}|{date.today()}"
+    cfg = f"{_CACHE_VERSION}|{NATIVE_MODEL}|{settings.findings_v2}|{settings.salary_v2}|{settings.stage_c}|{date.today()}"
     return hashlib.sha256(data).hexdigest() + "-" + hashlib.sha256(cfg.encode()).hexdigest()[:12]
 
 

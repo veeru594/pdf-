@@ -447,6 +447,19 @@ def _site_text(domain: str) -> Optional[str]:
     return text.strip() or None
 
 
+def domain_from_text(text: str, company_name: Optional[str]) -> Optional[str]:
+    """A non-free-mail domain printed in the letter (URL or email) whose name shares the
+    company's first word - e.g. compass-group.com from a Code-of-Conduct link."""
+    first = (re.findall(r"[a-z0-9]{3,}", (company_name or "").lower()) or [""])[0]
+    if not first:
+        return None
+    for d in re.findall(r"(?:https?://|www\.|@)([a-z0-9-]+(?:\.[a-z0-9-]+)+)", text or "", re.I):
+        d = d.lower().removeprefix("www.").rstrip(".")
+        if d not in GENERIC_EMAIL_DOMAINS and first in _brand(d):
+            return d
+    return None
+
+
 def verify_contacts(company_name: Optional[str], letter_domain: Optional[str],
                     letter_phone: Optional[str], letter_address: Optional[str]) -> dict:
     """Stage C. Compare the letter's domain / phone / PIN code with the official site.

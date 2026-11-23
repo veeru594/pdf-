@@ -238,6 +238,9 @@ Findings = only what YOU observed in the pages/text.""",
                              14,000 — a monthly-sized amount). Do NOT judge sums or arithmetic; the system does.
   TEXT_EDIT_SIGNS            filled-in values in a different font/size/alignment from the template text.
                              Handwritten values in the blanks of a printed form are normal — NOT a finding.
+                             If ALL filled-in values share one font that differs from the template body, that is
+                             normal template filling — NOT a finding. Report only a field that differs from the
+                             OTHER filled-in fields.
   PASTED_SIGNATURE_OR_STAMP  signature/stamp visibly pasted (hard edges, box background, resolution mismatch)
   ISSUER_MISMATCH            letterhead / stamp / sign-off / email domain name DIFFERENT companies (visible
                              content only — never metadata)
@@ -451,6 +454,9 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
     text = "".join(b.text for b in resp.content if b.type == "text")
     usage["raw_reply"] = text  # for run_native's per-run dump / --replay
     fields, analysis, usage = _parse(text, usage)
+    if not fields.company_domain and settings.findings_v2 and settings.stage_c:
+        from app.checker import domain_from_text
+        fields.company_domain = domain_from_text(raw.full_text, fields.company_name)
     if resp.stop_reason in ("refusal", "max_tokens"):
         why = (f"the model declined to analyse this letter (refusal: "
                f"{getattr(getattr(resp, 'stop_details', None), 'category', None) or 'unspecified'})"

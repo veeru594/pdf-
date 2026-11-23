@@ -80,16 +80,7 @@
   .b-green{color:var(--green);background:#138a5a14}.b-yellow{color:var(--yellow);background:#a9750a16}.b-red{color:var(--red);background:#d23b3b14}
   .sp{flex:1}
   .rsummary{margin:16px 0 0;color:var(--mut);font-size:14.5px;line-height:1.65;max-width:900px}
-  .v2{margin-top:14px;font-size:14px;line-height:1.6;max-width:900px}
-  .v2 .headline{font-size:17px;font-weight:700;margin:4px 0 6px}
-  .v2 .v-red,.v2 .sev-red{color:#cf222e} .v2 .v-yellow,.v2 .sev-yellow{color:#9a6700} .v2 .v-green{color:#1a7f37}
-  .v2 h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:20px 0 8px;
          border-bottom:1px solid rgba(127,127,127,.3);padding-bottom:4px}
-  .v2 .card{border-left:3px solid rgba(127,127,127,.4);padding:4px 0 4px 10px;margin:0 0 10px}
-  .v2 .card-red{border-left-color:#cf222e} .v2 .card-yellow{border-left-color:#9a6700}
-  .v2 .muted{color:var(--mut)} .v2 ul{margin:0;padding-left:20px} .v2 p{margin:4px 0}
-  .v2 table{width:100%;border-collapse:collapse;font-size:13px}
-  .v2 th,.v2 td{text-align:left;padding:4px 6px;border-bottom:1px solid rgba(127,127,127,.2);vertical-align:top}
   .gate{margin-top:16px;background:#d23b3b0c;border:1px solid #f0cccc;border-radius:12px;padding:13px 16px;color:#b53232;font-size:13.5px}
 
   .sechead{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.3px;text-transform:uppercase;color:var(--soft);margin:24px 0 10px}
@@ -103,7 +94,8 @@
 
   .rbottom{display:grid;grid-template-columns:1fr 1fr;gap:24px}
   .flag{display:flex;gap:10px;padding:11px 14px;border-radius:11px;font-size:13px;margin-bottom:7px;background:var(--field);border:1px solid var(--line)}
-  .flag.red{border-left:4px solid var(--red)}.flag.yellow{border-left:4px solid var(--yellow)}.flag.green{border-left:4px solid var(--green)}
+  .flag.red{border-left:4px solid var(--red)}.flag.yellow{border-left:4px solid var(--yellow)}.flag.green{border-left:4px solid var(--green)}.flag.info{border-left:4px solid var(--soft)}
+  .nextstep{margin-top:10px;font-size:13px;line-height:1.55}
   .flag b{display:block}
   .meta{font-size:13.5px;background:var(--field);border:1px solid var(--line);border-radius:13px;padding:16px 18px;line-height:2}
   .meta .k{color:var(--soft);display:inline-block;min-width:96px}
@@ -180,16 +172,11 @@
       <p class="rsummary" id="vsum"></p>
       <div class="gate" id="gate" style="display:none"></div>
 
-      <!-- findings_v2: same sections as the PDF, rendered (and escaped) by the server -->
-      <div class="v2" id="v2" style="display:none"></div>
-
-      <div id="v1">
       <div class="sechead">9-point breakdown</div>
       <div class="grid" id="pillars"></div>
-      </div>
 
       <div class="rbottom">
-        <div id="v1flags"><div class="sechead">Flags</div><div id="flags"></div></div>
+        <div><div class="sechead">Flags</div><div id="flags"></div><div class="nextstep" id="nextstep"></div></div>
         <div><div class="sechead">Extracted details</div><div class="meta" id="meta"></div></div>
       </div>
     </div>
@@ -261,16 +248,13 @@ function render(d){
   $("vsum").textContent=d.summary||"";
   const g=$("gate");
   if(d.hard_gate_triggered){ g.style.display="block"; g.textContent="⚠ "+d.hard_gate_reason; } else g.style.display="none";
-  const v2=!!d.report_sections_html;   // findings_v2: server-rendered sections replace pillars/flags/summary
-  $("v2").style.display=v2?"block":"none"; $("v2").innerHTML=v2?d.report_sections_html:"";
-  $("v1").style.display=v2?"none":""; $("v1flags").style.display=v2?"none":""; $("vsum").style.display=v2?"none":"";
-  if(v2) g.style.display="none";
   $("pillars").innerHTML=PILL.map(([k,l])=>{const p=d.score_breakdown[k];const pct=p.max?Math.round(p.score/p.max*100):0;
     return `<div class="pill"><div class="t"><span>${l}</span><span class="sc">${(+p.score).toFixed(0)}/${p.max}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div><div class="rz">${esc(p.reasoning||"")}</div></div>`;}).join("");
-  const flags=(d.flags||[]);
-  $("flags").innerHTML=flags.length? flags.map(f=>`<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":"✓"}</span>
+  const flags=(d.flags||[]).concat(d.notes||[]);   // notes = INFO rows
+  $("flags").innerHTML=flags.length? flags.map(f=>`<div class="flag ${f.severity}"><span>${f.severity==="red"?"✗":f.severity==="yellow"?"⚠":f.severity==="info"?"ℹ":"✓"}</span>
     <div><b>${esc(f.title)}</b>${esc(f.detail)}</div></div>`).join("") : '<div style="color:var(--soft);font-size:13px">No flags raised.</div>';
+  const ns=(d.report||{}).next_step; $("nextstep").innerHTML=ns?`<b>Next step:</b> ${esc(ns)}`:"";
   const ls=d.letter_summary||{};
   const row=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`;
   $("meta").innerHTML=row("Company",ls.company_name)+row("CIN / GST",ls.company_cin)+row("Candidate",ls.candidate_name)

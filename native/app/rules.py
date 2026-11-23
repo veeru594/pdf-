@@ -768,16 +768,19 @@ def compute_final_score(
             if settings.salary_v2 == "on":
                 _fs = [f for f in _fs if f.code != "SAL_MATH_MISMATCH"]   # replaced by C2-C7
             _fs += S.findings(salary_check, shadow=settings.salary_v2 == "shadow")
+            _sal = F.salary_summary(salary_check)
+            if _sal and settings.salary_v2 == "on":
+                _fs.append(_sal)
         verdict, verdict_color, recommended_action = F.derive_verdict(_fs)
         _pillar_score = max(0, int(round(total_raw)))
         final_score = F.clamp_score(_pillar_score, verdict)   # always clamp (no Gate 1 exemption)
         if final_score < _pillar_score:
             _fs.append(F._f("SCORE_CAPPED", f"Pillars sum to {_pillar_score}; shown as {final_score} to match {verdict}."))
         all_flags, notes = F.split(_fs)
+        notes = [n for n in notes if n.code != "SCORE_CAPPED"]   # the number is self-explanatory
         penalties = []
-        report = F.build_report(_fs, fields=fields, raw=raw, dns=dns, company_online=company_online,
-                                salary_check=salary_check, date_logic=date_logic, label=verdict)
-        summary = report["headline"]
+        report = {"next_step": F.next_step(fields, company_online)}
+        summary = F.narrative(_fs, verdict)
         _reds = [f.title for f in all_flags if f.severity == "red"]
         hard_gate_triggered, hard_gate_reason = bool(_reds), "; ".join(_reds)
 

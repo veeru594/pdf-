@@ -31,7 +31,7 @@ CODES = {
     "PDF_CREATED_AFTER_JOINING":  ("yellow", "PDF created after joining date", "code"),
     "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy - lower confidence", "code"),
     "VISUAL_UNVERIFIED":          ("yellow", "Visual analysis incomplete", "code"),
-    "NO_ONLINE_PRESENCE":         ("yellow", "No verifiable online presence", "code"),
+    "NO_ONLINE_PRESENCE":         ("info",   "No verifiable online presence", "code"),
     "DESIGN_TOOL_METADATA":       ("yellow", "Made with a design/editing tool", "code"),
     "META_FUTURE_CREATION":       ("yellow", "PDF creation date in the future", "code"),
     "REPRINTED_COPY":             ("yellow", "Re-printed copy, not the original", "code"),
@@ -42,7 +42,7 @@ CODES = {
     "DOMAIN_NO_DNS":              ("yellow", "Company domain does not resolve", "code"),
     "PROCESSING_ERROR":           ("yellow", "Document processing issue", "code"),
     "AI_FAILED":                  ("yellow", "AI scoring failed", "code"),
-    "SCORE_BELOW_80":             ("yellow", "Score below 80", "code"),
+    "SCORE_BELOW_80":             ("info",   "Score below 80", "code"),
     "SCORE_BELOW_51":             ("yellow", "Score below 51", "code"),
     # ── needs a human (LLM may report; capped at yellow) ──
     "NAME_MISMATCH":              ("yellow", "Name mismatch", "both"),
@@ -72,6 +72,7 @@ CODES = {
     "SAL_CTC_INCONSISTENT":       ("yellow", "CTC in the letter differs from the salary table", "code"),
     "SAL_VERIFY_IMAGE":           ("yellow", "Amount read from handwriting/photo - verify against the image", "code"),
     "SAL_UNPARSED":               ("info",   "Salary amount could not be read", "code"),
+    "SAL_CHECKS":                 ("info",   "Salary checks", "code"),
     "SAL_MISCOPIED":              ("info",   "Transcribed amount not found in PDF text", "code"),
     # ── notes ──
     "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
@@ -428,142 +429,29 @@ def split(findings: list) -> tuple[list, list]:
 _OWNED_TOPIC = re.compile(r"metadata|creat(?:ed|ion) date|modif|producer|\bauthor\b|pdf title|days old|"
                           r"\bage\b|stale|offer date|joining date|effective date", re.I)
 
-# code: (why it matters, what to ask / do)
-GUIDANCE = {
-    "COMPOSITE_FORGERY": ("The letter was assembled by pasting text and a signature onto a blank letterhead - genuine letters are not built this way.",
-                          "Treat as fake unless the company's HR confirms it through their official contact."),
-    "EDIT_LAUNDERING": ("An online editor changed the content and re-saved it, which also wipes the original metadata.",
-                        "Ask HR to re-send the original file directly from their mailbox."),
-    "FRAUD_PHRASE": ("Scam letters use these phrases (fees, deposits, bank details).",
-                     "Never pay or share bank/OTP details; confirm the offer with the company directly."),
-    "UNFILLED_TEMPLATE": ("Template placeholders were never filled in - typical of mass-produced fake letters.",
-                          "Ask HR for the completed letter."),
-    "DATE_IMPOSSIBLE": ("The joining date is before the offer date, which cannot happen.", "Ask HR to confirm both dates."),
-    "OFFER_FUTURE": ("The letter is dated after today.", "Ask HR to confirm the issue date."),
-    "OFFER_STALE": ("Old letters are sometimes reused or altered for a new application.",
-                    "Ask HR whether this offer is still valid and who it was issued to."),
-    "CONTRACT_ENDED": ("The fixed term in the letter is already over, so the job it describes has ended.",
-                       "Ask whether the contract was extended; ask for the extension letter."),
-    "PDF_CREATED_AFTER_JOINING": ("The file was made after the joining date - it may be a re-issued or re-typed copy.",
-                                  "Ask HR why the letter was (re)issued after joining and for the original."),
-    "SCAN_LOW_CONFIDENCE": ("A scan or photo hides fonts and editing traces, so tampering checks are weaker.",
-                            "Ask for the original digital PDF from HR."),
-    "VISUAL_UNVERIFIED": ("Some visual checks could not run.", "Check the logo, stamp and signature by eye."),
-    "NO_ONLINE_PRESENCE": ("No website or listing could be found for this company.",
-                           "Look the company up on MCA21 (CIN) or GST before trusting it."),
-    "DESIGN_TOOL_METADATA": ("Corporate HR systems do not make letters in design tools like Canva or Photoshop.",
-                             "Ask HR for the letter from their HR system."),
-    "META_FUTURE_CREATION": ("The file claims a creation date in the future - the computer clock or file was altered.",
-                             "Ask HR for the original file."),
-    "REPRINTED_COPY": ("A re-printed PDF is a copy, not the file HR sent, so its details prove little.",
-                       "Ask HR to re-send the original."),
-    "EDIT_ARTIFACT": ("A date sits outside the normal text flow, a common trace of an edited date.",
-                      "Compare the dates with HR's copy."),
-    "ONLINE_EDITOR": ("The file went through an online PDF editor.", "Ask HR for the original file."),
-    "SAL_MATH_MISMATCH": ("The salary components do not add up.", "Ask HR for the salary annexure."),
-    "LOW_COMPLETENESS": ("Key details are missing from the letter.", "Ask HR for a complete letter."),
-    "DOMAIN_NO_DNS": ("The email/website domain in the letter does not exist on the internet.",
-                      "Do not use contacts from the letter; find the company's real website."),
-    "PROCESSING_ERROR": ("Part of the file could not be processed.", "Re-upload a clean copy."),
-    "AI_FAILED": ("The AI reply could not be read, so scores are fallbacks.", "Re-run the check."),
-    "SCORE_BELOW_80": ("The overall quality score is below the auto-approve line.", "Review the items above."),
-    "SCORE_BELOW_51": ("The overall quality score is low.", "Review the items above carefully."),
-    "NAME_MISMATCH": ("Two parts of the letter name different people - a copy-paste error or an edited letter.",
-                      "Ask HR which name is correct and for a corrected letter."),
-    "SALARY_IMPLAUSIBLE": ("A pay figure does not make sense for its period (e.g. a monthly-sized annual CTC).",
-                           "Ask HR to confirm the exact monthly and annual pay."),
-    "TEXT_EDIT_SIGNS": ("Filled-in values look different from the template text.", "Compare the values with HR's copy."),
-    "PASTED_SIGNATURE_OR_STAMP": ("The signature or stamp looks pasted in.", "Ask HR to confirm who signed."),
-    "ISSUER_MISMATCH": ("The letterhead, stamp and sign-off name different companies.", "Ask which company is the employer."),
-    "CONTACT_SUSPICIOUS": ("HR contact uses free mail or a look-alike domain.", "Contact HR only via the official website."),
-    "DATES_INCONSISTENT": ("Dates in the letter contradict each other.", "Ask HR to confirm the dates."),
-    "PAYMENT_REQUESTED": ("Genuine employers never ask candidates to pay or share bank/OTP details.",
-                          "Do not pay. Report it; confirm with the company directly."),
-    "SAL_PERIOD_MISMATCH": ("Annual pay is not 12x the monthly figure.", "Ask HR for the correct figures."),
-    "SAL_GROSS_MISMATCH": ("Earnings do not add up to the stated gross.", "Ask HR for a corrected annexure."),
-    "SAL_DEDUCTION_MISMATCH": ("Deductions do not add up to their total.", "Ask HR for a corrected annexure."),
-    "SAL_NET_MISMATCH": ("Gross minus deductions is not the stated take-home.", "Ask HR for a corrected annexure."),
-    "SAL_CTC_MISMATCH": ("Components do not add up to the stated CTC.", "Ask HR to confirm the CTC breakdown."),
-    "SAL_CTC_INCONSISTENT": ("The CTC in the letter text differs from the salary table.", "Ask HR which CTC is correct."),
-    "SAL_VERIFY_IMAGE": ("Handwritten or photographed amounts are easy to misread, so they were not treated as verified.",
-                         "Read the amount on the original yourself and confirm it with HR."),
-    "ESIGN_DIGEST_MISMATCH": ("The content was changed after it was digitally signed.", "Treat as altered; get the original from HR."),
-    "ESIGN_CHANGED_AFTER_SIGNING": ("Something was added to the file after it was signed.", "Ask HR for the signed original."),
-    "DOMAIN_NOT_OFFICIAL": ("The letter's domain is not the company's official one (look-alike domains are a common scam).",
-                            "Contact the company only via its official website."),
-    "CONTACT_NOT_ON_SITE": ("The phone/address in the letter is not on the company's official site.",
-                            "Use the official site's contact details, not the letter's."),
-    "EMPLOYMENT_TYPE_CONFLICT": ("The letter's terms contradict the stated employment type.", "Ask HR to confirm the type."),
-}
-_CANT_VERIFY = {
-    "SCAN_LOW_CONFIDENCE": "Scanned/photographed copy - fonts and editing traces cannot be checked.",
-    "SAL_VERIFY_IMAGE": "Handwritten or photographed amounts - read them on the original.",
-    "ESIGN_IMAGE_ONLY": "The e-signature is only a picture - nothing embedded to verify.",
-    "SITE_UNREACHABLE": "The company's official website could not be fetched.",
-    "VISUAL_UNVERIFIED": "Some visual checks could not run.",
-}
-
-
-def build_report(findings: list, *, fields, raw, dns, company_online, salary_check: dict, date_logic: dict, label: str) -> dict:
-    flags = [f for f in findings if f.severity in ("red", "yellow")]
-    codes = {f.code for f in findings}
-    reds = [f for f in flags if f.severity == "red"]
-    if reds:
-        reason = f"Evidence of fraud: {reds[0].title.lower()}" + (f" (+{len(reds) - 1} more)" if len(reds) > 1 else "") + "."
-    elif flags:
-        reason = f"{len(flags)} item(s) need checking before you act."
-    else:
-        reason = "All automated checks passed."
-
-    checks = [{"severity": f.severity, "title": f.title, "evidence": f.detail,
-               "why": GUIDANCE.get(f.code, ("", ""))[0], "ask": GUIDANCE.get(f.code, ("", ""))[1]}
-              for f in sorted(flags, key=lambda f: _RANK[f.severity])]
-
-    verified = []
+def salary_summary(salary_check: dict):
+    """INFO row: 'Salary checks: N of M passed' (only when a real arithmetic check C2-C7 ran)."""
     sc = (salary_check or {}).get("checks") or {}
     ran = {c: v["status"] for c, v in sc.items() if v["status"] != "skip"}
-    if any(c != "C1" for c in ran):          # at least one real arithmetic check (C2-C7), not just "readable"
-        ok = sum(s == "pass" for s in ran.values())
-        verified.append(f"Salary checks: {ok} of {len(ran)} passed"
-                        + ("" if ok == len(ran) else " - see the salary items above") + ".")
-    if dns.domain and dns.dns_valid:
-        verified.append(f"Company domain {dns.domain} exists.")
-    ct = getattr(company_online, "contact", None) or {}
-    if "CONTACT_MATCHES_SITE" in codes:
-        verified.append(next(f.detail for f in findings if f.code == "CONTACT_MATCHES_SITE"))
-    elif company_online.found:
-        verified.append(f"Company found online ({company_online.note}).")
-    if "ESIGN_INTACT" in codes:
-        verified.append(next(f.detail for f in findings if f.code == "ESIGN_INTACT"))
-    if not raw.composite_artifacts and not raw.tamper_artifacts and "SCAN_LOW_CONFIDENCE" not in codes:
-        verified.append("No pasted-in text, signature or date edits found in the file structure.")
-    if not raw.red_phrases_found:
-        verified.append("No scam phrases (fees, deposits, bank details).")
-    if date_logic.get("gap_valid"):
-        verified.append(f"Offer and joining dates are consistent ({date_logic.get('gap_days')} days apart).")
-    if fields.employment_type and fields.employment_type != "Not stated":
-        verified.append(f"Employment type stated in the letter: {fields.employment_type}.")
+    if not any(c != "C1" for c in ran):
+        return None
+    ok = sum(s == "pass" for s in ran.values())
+    bad = sum(s == "fail" for s in ran.values())
+    unc = sum(s == "unconfirmed" for s in ran.values())
+    parts = [f"{ok} passed"] + ([f"{bad} failed (see the salary flags)"] if bad else [])         + ([f"{unc} not confirmed (handwriting/photo or amount not in the PDF text)"] if unc else [])
+    return _f("SAL_CHECKS", ", ".join(parts) + ".", title=f"Salary checks: {ok} of {len(ran)} passed")
 
-    unverified = [msg for c, msg in _CANT_VERIFY.items() if c in codes]
-    if not getattr(raw, "esign", None) and "ESIGN_IMAGE_ONLY" not in codes:
-        unverified.append("No embedded digital signature - the signature can only be checked by eye.")
-    if not ct.get("official_domain"):
-        unverified.append("No official company website found independently - contacts in the letter were not cross-checked.")
-    if fields.employment_type == "Not stated":
-        unverified.append("Employment type is not stated in the letter.")
 
+def next_step(fields, company_online) -> str:
+    """One line: contact HR via the OFFICIAL website, never the letter's own phone/email."""
     company = fields.company_name or "the company"
+    ct = getattr(company_online, "contact", None) or {}
     if ct.get("official_domain"):
-        nxt = (f"Contact {company} through the contact page of {ct['official_domain']} (found independently) - "
-               "never through the phone or email printed in this letter.")
-    else:
-        reg = fields.company_cin or ""
-        is_gst = bool(re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]{3}", reg.strip()))
-        nxt = (f"Find {company}'s official website yourself (search the name"
-               + ((f", or check GST number {reg} on the GST portal" if is_gst else f", or check CIN {reg} on MCA21")
-                  if reg else "")
-               + ") and contact HR from there - never through the phone or email printed in this letter.")
-    if not flags:
-        nxt = "No issues found. As a standard precaution: " + nxt[0].lower() + nxt[1:]
-    return {"headline": f"{label} - {reason}", "checks": checks, "verified": verified,
-            "unverified": unverified, "next_step": nxt}
+        return (f"Contact {company} HR through the contact page of {ct['official_domain']} (found independently) - "
+                "never through the phone or email printed in this letter.")
+    reg = (fields.company_cin or "").strip()
+    is_gst = bool(re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]{3}", reg))
+    hint = ((f", or check GST number {reg} on the GST portal" if is_gst else f", or check CIN {reg} on MCA21")
+            if reg else "")
+    return (f"Find {company}'s official website yourself (search the name{hint}) and contact HR from there - "
+            "never through the phone or email printed in this letter.")

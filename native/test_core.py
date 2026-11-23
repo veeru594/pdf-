@@ -108,11 +108,15 @@ try:
     assert "NAME_MISMATCH" not in codes and "NAME_MISMATCH" in [n.code for n in r2.notes]   # model-only -> note
     assert r2.verdict == "SUSPICIOUS" and r2.recommended_action == "REJECT" and r2.overall_score <= 50
     assert r2.summary.startswith("SUSPICIOUS")
-    from pdf_report import sections_html, build_pdf
+    from pdf_report import build_pdf
+    from app.report_writer import _build_html
     assert r2.hard_gate_triggered and "asked to pay" in r2.hard_gate_reason.lower()      # red only, named
-    assert all(k in r2.report for k in ("checks", "verified", "unverified", "next_step"))
-    assert all(c["why"] and c["ask"] for c in r2.report["checks"])                     # every flag explains itself
-    assert "Next step" in sections_html(r2) and build_pdf(r2, "t.pdf")[:4] == b"%PDF"
+    assert "official website" in r2.report["next_step"] and "never through the phone" in r2.report["next_step"]
+    assert build_pdf(r2, "t.pdf")[:4] == b"%PDF" and "Next step" in _build_html(r2, "t.pdf")   # old layout + Next step
+    assert F.CODES["NO_ONLINE_PRESENCE"][0] == "info" and F.CODES["SCORE_BELOW_80"][0] == "info"
+    from app.checker import domain_from_text
+    assert domain_from_text("see https://www.compass-group.com/en/cobc", "Compass India Food Services") == "compass-group.com"
+    assert domain_from_text("hr@gmail.com www.other.com", "Acme Ltd") is None
 finally:
     settings.findings_v2 = False
 
@@ -284,7 +288,7 @@ try:
     _r = TestClient(main_native.app).post("/analyze", files={"file": ("t.pdf", _pdf, "application/pdf")})
     assert _r.status_code == 200 and _r.headers["content-type"].startswith("application/json"), _r.text[:300]
     _j = _r.json()
-    assert _j["report_sections_html"] and _j["report"]["next_step"] and _j["model"]
+    assert _j["report"]["next_step"] and _j["model"] and "report_sections_html" not in _j
 finally:
     AC._client = _saved_client
     settings.findings_v2, settings.salary_v2, settings.stage_c = False, "off", False

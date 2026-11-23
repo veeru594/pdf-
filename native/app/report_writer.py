@@ -80,6 +80,7 @@ def _build_html(r: AnalysisResult, filename: str) -> str:
     red_flags    = [f for f in r.flags if f.severity == "red"]
     yellow_flags = [f for f in r.flags if f.severity == "yellow"]
     green_flags  = [f for f in r.flags if f.severity == "green"]
+    info_flags   = list(getattr(r, "notes", []) or [])
 
     flags_html = ""
     if red_flags:
@@ -88,6 +89,11 @@ def _build_html(r: AnalysisResult, filename: str) -> str:
         flags_html += _flag_section("⚠ Warnings", yellow_flags, "yellow")
     if green_flags:
         flags_html += _flag_section("✓ Passed Checks", green_flags, "green")
+    if info_flags:
+        flags_html += _flag_section("ℹ Info", info_flags, "info")
+    if (getattr(r, "report", None) or {}).get("next_step"):
+        flags_html += (f'<div class="section-card"><div class="section-title">Next step</div>'
+                       f'<p class="summary-text">{_e(r.report["next_step"])}</p></div>')
 
     # Letter overview table
     rows = [
@@ -174,7 +180,8 @@ def _build_html(r: AnalysisResult, filename: str) -> str:
     # Footer
     proc_time  = f"{r.processing_time_ms / 1000:.1f}s" if r.processing_time_ms else "—"
     file_size  = f"{r.file_size_kb} KB" if r.file_size_kb else "—"
-    report_gen = datetime.now().strftime("%d %b %Y, %H:%M")
+    from datetime import timedelta, timezone
+    report_gen = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y, %H:%M IST")
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -403,7 +410,7 @@ body {{
     </div>
     <div>
       <div class="verdict-label" style="color:{col['verdict']}">{_e(r.verdict)}</div>
-      <div class="verdict-sub">{_e((r.summary or "").split(".")[0] + "." if r.summary else "Analysis completed")}</div>
+      <div class="verdict-sub">{_e(r.summary or "Analysis completed")}</div>
       <div class="score-bar-track">
         <div class="score-bar-fill" style="width:{min(score,100)}%;background:{col['bar']}"></div>
       </div>
@@ -463,7 +470,7 @@ def _e(v) -> str:
 
 
 def _flag_section(title: str, flags: list, cls: str) -> str:
-    sym = {"red": "✕", "yellow": "!", "green": "✓"}.get(cls, "•")
+    sym = {"red": "✕", "yellow": "!", "green": "✓", "info": "i"}.get(cls, "•")
     items = "".join(
         f"""<div class="flag-item {cls}">
   <div class="flag-sym">{sym}</div>
