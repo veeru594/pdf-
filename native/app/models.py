@@ -96,6 +96,7 @@ class ExtractedFields(BaseModel):
     hr_email: Optional[str] = None
     offer_date: Optional[str] = None
     joining_date: Optional[str] = None
+    contract_end_date: Optional[str] = None   # fixed-term end (findings_v2 CONTRACT_ENDED)
     salary: SalaryBreakup = SalaryBreakup()
     extraction_notes: Optional[str] = None
 
@@ -110,9 +111,11 @@ class PillarScore(BaseModel):
 
 
 class AnalysisFlag(BaseModel):
-    severity: str  # red | yellow | green
+    severity: str  # red | yellow | green (| info under findings_v2)
     title: str
     detail: str
+    code: Optional[str] = None     # findings_v2: a code from app/findings.py CODES
+    source: Optional[str] = None   # findings_v2: "code" | "llm"
 
 
 class AIAnalysisResult(BaseModel):
@@ -213,6 +216,7 @@ class AnalysisResult(BaseModel):
     summary: str = ""
     score_breakdown: ScoreBreakdown = ScoreBreakdown()
     flags: list[AnalysisFlag] = []
+    notes: list[AnalysisFlag] = []   # findings_v2: info-level findings (never affect the verdict)
     penalties: list[dict] = []
     letter_summary: dict = {}
     image_details: dict = {}

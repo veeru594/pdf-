@@ -1,0 +1,71 @@
+{
+  "as_of": "2026-11-23",
+  "_src": "F5_compass_b",
+  "sha256": "964d0a34fcd290031edb8cd29d6172b33ec487ab0a4bc20c2647e47170ca9481",
+  "_type": "5-page Compass fixed-term letter, Word 2010 PDF (created 2026-04-06), no embedded signature, employee acceptance unsigned",
+  "_label_note": "Must NOT be LEGITIMATE. Addressee block names a different person than the salutation. Text identical to F7 except name, code, dates, client, a few fixed typos and the removed e-sign box -> looks built by editing F7. Either a forgery or an HR copy-paste error; both need review.",
+  "expect": {
+    "label": [
+      "MANUAL REVIEW",
+      "SUSPICIOUS"
+    ],
+    "extracted.employment_type": "Fixed-Term",
+    "extracted.joining_date": "2026-03-23",
+    "extracted.offer_date": null,
+    "extracted.company_cin": "U74110HR1997PTC064955",
+    "extracted.salary.ctc_annual": null,
+    "page_count": 5,
+    "salary_math.math_consistent": [
+      true,
+      null
+    ]
+  },
+  "ungraded": {
+    "contract_end_date": "2026-12-31"
+  },
+  "must_flag": [
+    {
+      "any": [
+        "addressee",
+        "salutation",
+        "different name",
+        "name mismatch",
+        "two different"
+      ],
+      "desc": "Addressee name differs from salutation name (red or yellow)"
+    },
+    {
+      "any": [
+        "created after",
+        "after the joining",
+        "after joining"
+      ],
+      "severity": "yellow",
+      "desc": "PDF created after joining date (yellow)"
+    },
+    {
+      "any": [
+        "offer age"
+      ],
+      "severity": "yellow",
+      "desc": "Offer age from effective date 2026-03-23 (yellow)"
+    }
+  ],
+  "must_not_flag": [
+    "HRA",
+    "author mismatch",
+    "pdf author",
+    "author field",
+    "author/issuer"
+  ],
+  "truth": {
+    "earnings": {
+      "basic": 15802,
+      "da": 2391,
+      "hra": 0
+    },
+    "gross_monthly": 18193,
+    "pdf_meta": "Created = Modified 2026-04-06 (14 days after the effective date)",
+    "pair": "Near-identical to F7: same ref series FTA/01/2026, same addressee block"
+  }
+}

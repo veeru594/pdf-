@@ -1,0 +1,310 @@
+"""
+Findings framework (Stage A) — active only when settings.findings_v2 is True.
+
+Every reason a letter is not plain LEGITIMATE is a FINDING with a code from ONE closed
+table below. Severity lives only in the table:
+  red    = hard evidence of fraud (code-detected only; LLM codes cap at yellow)
+  yellow = a human must check before acting
+  info   = shown as a note; never affects the verdict
+The label + action come from findings alone (derive_verdict); the summary is written
+last from the final findings (narrative). Each code is reported at most once.
+"""
+import re
+from datetime import datetime
+from typing import Optional
+
+from app.config import settings
+from app.models import AnalysisFlag
+
+# code: (severity, default title, source)   source: code | llm | both
+CODES = {
+    # ── hard evidence (code only) ──
+    "COMPOSITE_FORGERY":          ("red",    "Composite forgery detected", "code"),
+    "EDIT_LAUNDERING":            ("red",    "Edit-laundering detected", "code"),
+    "FRAUD_PHRASE":               ("red",    "Fraud language in letter", "code"),
+    "UNFILLED_TEMPLATE":          ("red",    "Unfilled template placeholders", "code"),
+    "DATE_IMPOSSIBLE":            ("red",    "Joining date before offer date", "code"),
+    "OFFER_FUTURE":               ("red",    "Offer dated in the future", "code"),
+    # ── needs a human (code) ──
+    "OFFER_STALE":                ("yellow", "Offer age over 6 months", "code"),
+    "CONTRACT_ENDED":             ("yellow", "Fixed-term contract has ended", "code"),
+    "PDF_CREATED_AFTER_JOINING":  ("yellow", "PDF created after joining date", "code"),
+    "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy - lower confidence", "code"),
+    "VISUAL_UNVERIFIED":          ("yellow", "Visual analysis incomplete", "code"),
+    "NO_ONLINE_PRESENCE":         ("yellow", "No verifiable online presence", "code"),
+    "DESIGN_TOOL_METADATA":       ("yellow", "Made with a design/editing tool", "code"),
+    "META_FUTURE_CREATION":       ("yellow", "PDF creation date in the future", "code"),
+    "REPRINTED_COPY":             ("yellow", "Re-printed copy, not the original", "code"),
+    "EDIT_ARTIFACT":              ("yellow", "Possible edit artifact", "code"),
+    "ONLINE_EDITOR":              ("yellow", "Processed with an online PDF editor", "code"),
+    "SAL_MATH_MISMATCH":          ("yellow", "Salary figures do not add up", "code"),
+    "LOW_COMPLETENESS":           ("yellow", "Key fields missing", "code"),
+    "DOMAIN_NO_DNS":              ("yellow", "Company domain does not resolve", "code"),
+    "PROCESSING_ERROR":           ("yellow", "Document processing issue", "code"),
+    "AI_FAILED":                  ("yellow", "AI scoring failed", "code"),
+    "SCORE_BELOW_80":             ("yellow", "Score below 80", "code"),
+    "SCORE_BELOW_51":             ("yellow", "Score below 51", "code"),
+    # ── needs a human (LLM may report; capped at yellow) ──
+    "NAME_MISMATCH":              ("yellow", "Name mismatch", "both"),
+    "SALARY_IMPLAUSIBLE":         ("yellow", "Salary figure implausible", "llm"),
+    "TEXT_EDIT_SIGNS":            ("yellow", "Signs of edited text", "llm"),
+    "PASTED_SIGNATURE_OR_STAMP":  ("yellow", "Signature or stamp looks pasted", "llm"),
+    "ISSUER_MISMATCH":            ("yellow", "Issuing company inconsistent", "llm"),
+    "CONTACT_SUSPICIOUS":         ("yellow", "Suspicious contact details", "llm"),
+    "DATES_INCONSISTENT":         ("yellow", "Dates contradict each other", "llm"),
+    "PAYMENT_REQUESTED":          ("yellow", "Candidate asked to pay or share bank details", "llm"),  # red if quoted
+    # ── notes ──
+    "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
+    "META_STRIPPED":              ("info",   "PDF metadata stripped", "code"),
+    "SHORT_JOIN_GAP":             ("info",   "Very short joining gap", "code"),
+    "NO_MX":                      ("info",   "No mail server on domain", "code"),
+    "SCORE_CAPPED":               ("info",   "Score capped to match label", "code"),
+    "OTHER":                      ("info",   "Note", "llm"),
+}
+LLM_CODES = {c for c, (_, _, src) in CODES.items() if src in ("llm", "both")}
+_RANK = {"red": 0, "yellow": 1, "info": 2}
+
+_DESIGN_TOOLS = ("Canva", "Photoshop", "GIMP", "Illustrator", "CorelDraw", "Paint.NET", "Inkscape",
+                 "Affinity", "Foxit PhantomPDF", "Foxit PDF Editor", "WPS Office", "WPS PDF")
+_SCAN_APPS = ("camscanner", "adobe scan", "scanner", "scan", "genius scan", "office lens", "image")
+
+
+def _f(code, detail="", title=None, source="code", severity=None) -> AnalysisFlag:
+    sev, default_title, _ = CODES[code]
+    return AnalysisFlag(code=code, severity=severity or sev, title=title or default_title,
+                        detail=detail, source=source)
+
+
+def _date(s) -> Optional[datetime]:
+    try:
+        return datetime.strptime(str(s)[:10], "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+
+
+# ── NAME_MISMATCH: every person name the letter gives the candidate ──────────
+_NAME = r"((?:[A-Z][A-Za-z.]+[ \t]?){1,4})"
+_NAME_SOURCES = {
+    "salutation": re.compile(rf"\bDear[ \t]+(?:(?:Mr|Ms|Mrs|Miss|Shri|Smt)\.?[ \t]+)?{_NAME}"),
+    "declaration": re.compile(rf"\bI,?[ \t]+(?:(?:Mr|Ms|Mrs|Miss|Shri|Smt)\.?[ \t]+)?{_NAME},?[ \t]+"
+                              r"(?:hereby|have\b|accept|agree|s/o|d/o|w/o|son\b|daughter\b)"),
+    "name_field": re.compile(rf"\b(?:Employee|Candidate)[ \t]+Name[ \t]*[:\-][ \t]*{_NAME}"),
+    "esign": re.compile(rf"\b(?:Digitally[ \t]+signed[ \t]+by|e-?Signed[ \t]+by|Signed[ \t]+by|Signer)[ \t]*:?[ \t]*{_NAME}"),
+}
+_NOT_NAME = {"mr", "ms", "mrs", "miss", "shri", "smt", "sir", "madam", "candidate", "employee", "applicant",
+             "team", "all", "the", "and", "hereby", "name", "date", "letter", "offer", "appointment",
+             "confidential", "private", "limited", "ltd", "pvt", "india", "subject", "ref", "reference",
+             "dear", "welcome", "congratulations", "human", "resources", "resource", "manager", "hr"}
+
+
+def _tokens(s: str, exclude: set) -> frozenset:
+    return frozenset(w.lower() for w in re.findall(r"[A-Za-z]{3,}", s or "")
+                     if w.lower() not in _NOT_NAME and w.lower() not in exclude)
+
+
+def _addressee(text: str) -> Optional[str]:
+    """Addressee block: the line after 'To', else a name-only line in the first 15 lines
+    that is followed by an address-like line (digits or a comma)."""
+    lines = [l.strip() for l in (text or "").splitlines()]
+    for i, l in enumerate(lines[:20]):
+        if re.fullmatch(r"To[,:]?", l) and i + 1 < len(lines):
+            return lines[i + 1]
+    for i, l in enumerate(lines[:15]):
+        core = l.strip(" <>,.:;-()[]")
+        if (re.fullmatch(r"(?:(?:Mr|Ms|Mrs|Miss|Shri|Smt)\.?\s+)?[A-Za-z.]+(?: [A-Za-z.]+){0,3}", core)
+                and i + 1 < len(lines) and re.search(r"\d|,", lines[i + 1])):
+            return core
+    return None
+
+
+def name_groups(text: str, exclude: set) -> dict:
+    groups = {}
+    a = _addressee(text)
+    if a and _tokens(a, exclude):
+        groups["addressee"] = _tokens(a, exclude)
+    for src, rx in _NAME_SOURCES.items():
+        for m in rx.finditer(text or ""):
+            t = _tokens(m.group(1), exclude)
+            if t:
+                groups.setdefault(src, set()).update(t)
+    return {k: frozenset(v) for k, v in groups.items()}
+
+
+def name_mismatch(text: str, exclude: set) -> Optional[str]:
+    """Detail string if two places name the candidate with NO word in common."""
+    g = name_groups(text, exclude)
+    keys = sorted(g)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if not (g[a] & g[b]):
+                return f"The {a} and the {b} name different people (no name word in common)."
+    return None
+
+
+# ── collect ──────────────────────────────────────────────────────────────────
+def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, salary_math,
+                     completeness, template_found, has_conservative, online_unverifiable,
+                     total_raw, as_of: Optional[datetime] = None) -> list:
+    now = as_of or datetime.now()
+    meta = raw.metadata
+    warn = raw.extraction_warnings or []
+    ocr_used = any(w.startswith(("No text layer found", "Text layer is only")) for w in warn)
+    out = []
+
+    # hard evidence
+    if raw.composite_artifacts:
+        out.append(_f("COMPOSITE_FORGERY", raw.composite_artifacts[0]))
+    if raw.tamper_artifacts and meta.online_edit_detected:
+        out.append(_f("EDIT_LAUNDERING", f"{meta.online_edit_tool} footprint together with {raw.tamper_artifacts[0]}"))
+    if raw.red_phrases_found:
+        out.append(_f("FRAUD_PHRASE", ", ".join(raw.red_phrases_found[:4])))
+    if template_found:
+        out.append(_f("UNFILLED_TEMPLATE", ", ".join(template_found[:4])))
+    if date_logic.get("gap_impossible"):
+        out.append(_f("DATE_IMPOSSIBLE", date_logic.get("gap_note", "")))
+
+    # offer age — from the offer date, else the joining/effective date
+    offer, join = _date(fields.offer_date), _date(fields.joining_date)
+    ref, basis = (offer, "offer date") if offer else (join, "joining date (no offer date printed)")
+    if ref:
+        days = (now - ref).days
+        if offer and days < 0:
+            out.append(_f("OFFER_FUTURE", f"Offer dated {-days} days after {now:%Y-%m-%d}"))
+        elif days > 180:
+            out.append(_f("OFFER_STALE", f"Offer age: {days} days, counted from the {basis} {ref:%Y-%m-%d}.",
+                          title=f"Offer age: {days} days"))
+
+    end = _date(getattr(fields, "contract_end_date", None))
+    if end and end < now:
+        out.append(_f("CONTRACT_ENDED", f"Contract end date {end:%Y-%m-%d} is before {now:%Y-%m-%d} - the term has ended."))
+
+    # PDF made after joining — editor-made files only (never scans/photos/re-prints)
+    created = _date(meta.created_date)
+    cw = (meta.created_with or "").lower()
+    editor_made = (not ocr_used and not getattr(meta, "virtual_printer", None)
+                   and not any(s in cw for s in _SCAN_APPS))
+    if created and join and editor_made and created > join:
+        out.append(_f("PDF_CREATED_AFTER_JOINING",
+                      f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Ask HR why."))
+
+    if ocr_used:
+        photo = "camscanner" in (raw.full_text or "").lower() or "camscanner" in cw
+        out.append(_f("SCAN_LOW_CONFIDENCE",
+                      ("Phone-photo scan (CamScanner)" if photo else "Scanned image, no text layer")
+                      + " - text was read by OCR; fonts and edits cannot be checked."))
+
+    if has_conservative:
+        out.append(_f("VISUAL_UNVERIFIED", "Some checks could not run; conservative scores applied."))
+    if (company_online.checked and not company_online.found and not dns.dns_valid
+            and not dns.lookup_error):
+        out.append(_f("NO_ONLINE_PRESENCE", "Company domain and web search both failed."))
+    if dns.domain and not dns.dns_valid:
+        out.append(_f("DOMAIN_NO_DNS", f"{dns.domain} - {dns.note or 'could not verify domain'}"))
+    if dns.domain and dns.dns_valid and not dns.mx_records_exist:
+        out.append(_f("NO_MX", f"{dns.domain} has no MX records"))
+
+    tool = next((t for t in _DESIGN_TOOLS if t.lower() in cw), None)
+    if tool:
+        out.append(_f("DESIGN_TOOL_METADATA", f"Created/edited with '{tool}' - not a corporate HR tool"))
+    if created and (created - now).days > 1:
+        out.append(_f("META_FUTURE_CREATION", f"PDF creation date {created:%Y-%m-%d} is in the future"))
+    if (meta.modification_gap_days or 0) > 1:
+        out.append(_f("META_MODIFIED_AFTER_CREATION",
+                      f"Modified {meta.modification_gap_days} days after creation (e.g. a reused template)."))
+    if not meta.author and not meta.created_date and not meta.created_with:
+        out.append(_f("META_STRIPPED", "No author, date or software in the PDF metadata"))
+    if getattr(meta, "virtual_printer", None):
+        out.append(_f("REPRINTED_COPY", f"Produced by '{meta.virtual_printer}' - request the original file"))
+    if raw.tamper_artifacts:
+        out.append(_f("EDIT_ARTIFACT", "; ".join(raw.tamper_artifacts[:3])))
+    if meta.online_edit_detected:
+        out.append(_f("ONLINE_EDITOR", f"PDF processed with {meta.online_edit_tool}"))
+    if salary_math.get("math_consistent") is False:
+        out.append(_f("SAL_MATH_MISMATCH", salary_math.get("discrepancy_note", "")))
+    if completeness < settings.completeness_threshold:
+        out.append(_f("LOW_COMPLETENESS", f"Document only {int(completeness * 100)}% complete"))
+    gap = date_logic.get("gap_days")
+    if gap is not None and 0 <= gap < 3 and not date_logic.get("gap_impossible"):
+        out.append(_f("SHORT_JOIN_GAP", date_logic.get("gap_note", "")))
+
+    _ok = ("Rendered ", "Signature close-up rendered", "Composite-forgery scan:", "Tamper scan:",
+           "Claude Vision OCR: extracted", "No text layer found", "Text layer is only")
+    errs = [w for w in warn if not w.startswith(_ok)]
+    if errs:
+        out.append(_f("PROCESSING_ERROR", "; ".join(errs[:3])))
+    if getattr(analysis, "analysis_failed", False):
+        out.append(_f("AI_FAILED", "The AI reply could not be read; pillar scores are fallbacks."))
+
+    score = int(round(total_raw))
+    if score < settings.verdict_manual_review:
+        out.append(_f("SCORE_BELOW_51", f"Pillar total {score}/100"))
+    elif score < settings.verdict_legitimate:
+        out.append(_f("SCORE_BELOW_80", f"Pillar total {score}/100"))
+
+    # code name check (deterministic) — HR/manager/company names are not the candidate
+    excl = {t for s in (fields.hr_name, fields.reporting_to, fields.company_name) for t in _tokens(s, set())}
+    nm = name_mismatch(raw.full_text, excl)
+    if nm:
+        out.append(_f("NAME_MISMATCH", nm))
+
+    # LLM findings: closed list, capped at yellow, never override a code finding
+    owned = {f.code for f in out}
+    text_norm = " ".join((raw.full_text or "").lower().split())
+    for lf in analysis.flags:
+        if lf.code in CODES and lf.code not in LLM_CODES:
+            continue                       # a code the system owns: the code check is the authority
+        code = lf.code if lf.code in LLM_CODES else "OTHER"
+        if code in owned and code != "OTHER":
+            continue
+        sev = None
+        if code == "PAYMENT_REQUESTED" and _quotes_letter(lf.detail, text_norm):
+            sev = "red"
+        if code == "NAME_MISMATCH":
+            sev = "info"    # the code check (runs on text layer or OCR text) owns the yellow
+        out.append(_f(code, lf.detail, title=lf.title if (code == "OTHER" and not lf.code) else None,
+                      source="llm", severity=sev))
+        owned.add(code)
+    return out
+
+
+def _quotes_letter(detail: str, text_norm: str) -> bool:
+    """True if the detail quotes a sentence (>= 20 chars) that is really in the letter."""
+    for q in re.findall(r"[\"“'‘]([^\"”'’]{20,})[\"”'’]", detail or ""):
+        if " ".join(q.lower().split()) in text_norm:
+            return True
+    return False
+
+
+# ── verdict + narrative ──────────────────────────────────────────────────────
+LABELS = {"red": ("SUSPICIOUS", "red", "REJECT"),
+          "yellow": ("MANUAL REVIEW", "yellow", "REVIEW"),
+          None: ("LEGITIMATE", "green", "APPROVE")}
+
+
+def derive_verdict(findings: list) -> tuple[str, str, str]:
+    """(label, colour, action) — the ONLY place a label is decided under findings_v2."""
+    sevs = {f.severity for f in findings}
+    worst = "red" if "red" in sevs else "yellow" if "yellow" in sevs else None
+    return LABELS[worst]
+
+
+def clamp_score(score: int, label: str) -> int:
+    if label == "SUSPICIOUS":
+        return min(score, settings.verdict_manual_review - 1)
+    if label == "MANUAL REVIEW":
+        return min(score, settings.verdict_legitimate - 1)
+    return score
+
+
+def narrative(findings: list, label: str) -> str:
+    issues = sorted((f for f in findings if f.severity in ("red", "yellow")), key=lambda f: _RANK[f.severity])
+    if not issues:
+        return f"{label} - all checks passed."
+    word = "of concern" if label == "SUSPICIOUS" else "to check"
+    return f"{label} - {len(issues)} item(s) {word}: " + "; ".join(f.title for f in issues) + "."
+
+
+def split(findings: list) -> tuple[list, list]:
+    """(flags = red+yellow sorted, notes = info)"""
+    flags = sorted((f for f in findings if f.severity != "info"), key=lambda f: _RANK[f.severity])
+    return flags, [f for f in findings if f.severity == "info"]

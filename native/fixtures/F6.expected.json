@@ -1,0 +1,52 @@
+{
+  "as_of": "2026-11-23",
+  "_src": "F6_v4u_phone_scan",
+  "sha256": "80a68760d8f72de17c0bb0ddbf074f7340d55e57ed64451762c8c2afaa6ca14c",
+  "_type": "1-page phone photo (CamScanner), printed form with handwritten name, CTC and dates; GST on letterhead; ink signatures",
+  "_label_note": "Annual CTC is handwritten as Rs 14,000 - not plausible as yearly pay for a full-time role (likely monthly written in the annual blank). Also stale and a phone photo (weak evidence).",
+  "expect": {
+    "label": "MANUAL REVIEW",
+    "extracted.offer_date": "2026-04-02",
+    "extracted.joining_date": "2026-04-06",
+    "extracted.salary.ctc_annual": 14000,
+    "extracted.company_cin": "33AASFV0588N1ZC",
+    "extracted.employment_type": null,
+    "page_count": 1
+  },
+  "_mapping_notes": "ctc_annual_as_written -> salary.ctc_annual; gst -> company_cin (parser falls back to GST when no CIN); employment_type 'not stated' -> null",
+  "must_flag": [
+    {
+      "any": [
+        "implausible",
+        "unrealistic",
+        "likely monthly",
+        "too low"
+      ],
+      "desc": "CTC implausible / likely monthly in annual field"
+    },
+    {
+      "any": [
+        "offer age"
+      ],
+      "severity": "yellow",
+      "desc": "Offer age (yellow)"
+    },
+    {
+      "any": [
+        "photo",
+        "camscanner",
+        "lower confidence"
+      ],
+      "desc": "Scanned photo: lower confidence"
+    }
+  ],
+  "must_not_flag": [
+    "Unfilled template",
+    "CIN"
+  ],
+  "truth": {
+    "gst_state": "33 = Tamil Nadu, matches Chennai address",
+    "letter_type": "'expression of interest', formal appointment letter to follow",
+    "notes": "Handwritten fill-ins on a printed form are normal for this letter type. 'BANGALAORE' typo is in the printed letterhead itself."
+  }
+}

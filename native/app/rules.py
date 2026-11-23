@@ -49,7 +49,7 @@ def compute_date_logic(fields: ExtractedFields) -> dict:
     return result
 
 
-def check_offer_age(offer_date: str) -> dict:
+def check_offer_age(offer_date: str, as_of: Optional[datetime] = None) -> dict:
     """Detect if offer letter is suspiciously old (reused/resurrected fraud)."""
     result = {
         "offer_date": offer_date,
@@ -64,7 +64,7 @@ def check_offer_age(offer_date: str) -> dict:
 
     try:
         offer_dt = datetime.strptime(offer_date, "%Y-%m-%d")
-        today = datetime.now()
+        today = as_of or datetime.now()
         days_old = (today - offer_dt).days
         result["days_old"] = days_old
 
@@ -247,6 +247,7 @@ def compute_final_score(
     file_name: str,
     file_size_kb: int,
     processing_time_ms: int,
+    as_of: Optional[datetime] = None,   # pins the offer-age check for tests; None = now
 ) -> AnalysisResult:
     """
     Score formula:  total_score = sum(all 9 pillar scores)
@@ -431,7 +432,7 @@ def compute_final_score(
         })
 
     # Offer age
-    offer_age = check_offer_age(date_logic.get("offer_date"))
+    offer_age = check_offer_age(date_logic.get("offer_date"), as_of)
     _offer_in_future = offer_age.get("days_old") is not None and offer_age["days_old"] < 0
     if offer_age.get("is_old"):
         if _offer_in_future:
@@ -747,14 +748,35 @@ def compute_final_score(
         "pdf_metadata_reason":      raw.metadata.suspicious_reason,
     }
 
+    # ── FINDINGS FRAMEWORK (Stage A) — when ON, findings alone decide label, action,
+    # flags and summary; gates/penalties above are superseded. OFF = unchanged. ──
+    summary, notes = analysis.summary, []
+    if settings.findings_v2:
+        from app import findings as F
+        _fs = F.collect_findings(
+            fields=fields, raw=raw, analysis=analysis, dns=dns, company_online=company_online,
+            date_logic=date_logic, salary_math=salary_math, completeness=completeness,
+            template_found=template_found, has_conservative=has_conservative,
+            online_unverifiable=_online_unverifiable, total_raw=total_raw, as_of=as_of)
+        verdict, verdict_color, recommended_action = F.derive_verdict(_fs)
+        _pillar_score = max(0, int(round(total_raw)))
+        final_score = F.clamp_score(_pillar_score, verdict)   # always clamp (no Gate 1 exemption)
+        if final_score < _pillar_score:
+            _fs.append(F._f("SCORE_CAPPED", f"Pillars sum to {_pillar_score}; shown as {final_score} to match {verdict}."))
+        all_flags, notes = F.split(_fs)
+        penalties = []
+        summary = F.narrative(_fs, verdict)
+        hard_gate_triggered, hard_gate_reason = bool(all_flags), summary
+
     return AnalysisResult(
         overall_score=final_score,
         verdict=verdict,
         verdict_color=verdict_color,
         recommended_action=recommended_action,
-        summary=analysis.summary,
+        summary=summary,
         score_breakdown=breakdown,
         flags=all_flags,
+        notes=notes,
         penalties=penalties,
         letter_summary=letter_summary,
         image_details={

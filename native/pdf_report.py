@@ -42,7 +42,7 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
         )
 
     flag_rows = ""
-    for f in (r.flags or []):
+    for f in (r.flags or []) + (r.notes or []):   # notes = info findings (findings_v2)
         c = _VCOLOR.get(f.severity, "#57606a")
         flag_rows += (f"<tr><td valign='top' style='color:{c}'><b>{f.severity.upper()}</b></td>"
                       f"<td><b>{_e(f.title)}</b><br/>{_e(f.detail)}</td></tr>")

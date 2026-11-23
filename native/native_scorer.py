@@ -195,6 +195,60 @@ company_domain = the company's OWN domain only — never a free-mail provider (g
 }"""
 
 
+# ── findings_v2 prompt: closed finding codes; summary/action written by the system ──
+# Built from _SYSTEM by exact swaps; each swap must match exactly once, so a prompt
+# edit that breaks a swap fails at import instead of silently sending the old text.
+def _v2(s: str) -> str:
+    import re as _re
+    s, n = _re.subn(r"ALSO compare the PDF AUTHOR field against the\s.*?author/issuer mismatch exists\.",
+                    "A PDF AUTHOR naming a person, vendor or any other name is normal — not a\n"
+                    "                              finding and no deduction.", s, flags=_re.S)
+    assert n == 1, "v2 swap failed: author rule"
+    swaps = [
+        ("  • Author — compare to the issuing company (author/issuer rule under text_tampering).",
+         "  • Author — informational only; never a finding."),
+        ("""findings must not change — only the prose gets shorter. "findings": list EVERY distinct suspicious observation
+(max 8, red = likely fraud, yellow = verify) — these become the report's flags; [] if the letter is clean.
+Findings = only what YOU observed in the pages/text.""",
+         """findings must not change — only the prose gets shorter.
+"findings": use ONLY these codes; the system sets severity and title. Max 8; [] if the letter is clean.
+  NAME_MISMATCH              the candidate is named differently in two places (addressee block vs salutation /
+                             body / declaration / e-sign). Visible letter content only — never PDF metadata
+                             (Title/Author). An initial vs a full name ("Ravi K" / "Ravi Kumar") is NOT a mismatch.
+  SALARY_IMPLAUSIBLE         a pay figure that cannot be right for its stated period (e.g. an "annual CTC" of
+                             14,000 — a monthly-sized amount). Do NOT judge sums or arithmetic; the system does.
+  TEXT_EDIT_SIGNS            filled-in values in a different font/size/alignment from the template text
+  PASTED_SIGNATURE_OR_STAMP  signature/stamp visibly pasted (hard edges, box background, resolution mismatch)
+  ISSUER_MISMATCH            letterhead / stamp / sign-off / email domain name DIFFERENT companies (visible
+                             content only — never metadata)
+  CONTACT_SUSPICIOUS         HR contact on free mail or a look-alike of the company domain
+  DATES_INCONSISTENT         dates in the letter contradict each other (NOT age — the system checks age)
+  PAYMENT_REQUESTED          candidate asked to pay a fee/deposit or share bank/OTP details — quote the exact
+                             sentence from the letter in "detail"
+  OTHER                      anything else worth a glance — shown as a note, never affects the verdict
+NOT findings (do not report, not even as OTHER): HRA level or zero HRA; zero gratuity "as per Act"; PF at or
+above the ₹1,800 cap; missing CIN/GST; PDF Author naming a person or vendor; HR designation wording; letter
+age; metadata dates; a missing net or CTC line.
+Findings = only what YOU observed in the pages/text."""),
+        ('''    "offer_date": null, "joining_date": null,''',
+         '''    "offer_date": null, "joining_date": null, "contract_end_date": null,'''),
+        ('''  "findings": [{"severity": "red" | "yellow", "title": "<3-6 words>", "detail": "<one sentence, cite what you saw>"}],''',
+         '''  "findings": [{"code": "<one code above>", "detail": "<one sentence, cite what you saw>"}],'''),
+        (''',
+  "summary": "<2-3 sentence recruiter-facing verdict>",
+  "recommended_action": "APPROVE" | "REVIEW" | "REJECT"
+}''', '''
+}'''),
+    ]
+    for old, new in swaps:
+        assert s.count(old) == 1, f"v2 swap failed: {old[:50]!r}"
+        s = s.replace(old, new)
+    return s
+
+
+_SYSTEM_V2 = _v2(_SYSTEM)
+
+
 def score_native(raw: RawPDFData) -> tuple[ExtractedFields, AIAnalysisResult, dict]:
     """Single Claude call: extract fields + score the 8 model-judged pillars.
     Only PDF-intrinsic forensic signals are fed (they're known before the call);
@@ -229,7 +283,7 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
 {raw.full_text[:18000]}"""
 
     content: list = [
-        {"type": "text", "text": _SYSTEM, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": _SYSTEM_V2 if settings.findings_v2 else _SYSTEM, "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": data_block},
     ]
     # rendered_pages / signature_crop are stored as data URLs (data:image/png;base64,...)
@@ -268,6 +322,7 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
     logger.info(f"[NATIVE CACHE] {usage}")
 
     text = resp.content[0].text
+    usage["raw_reply"] = text  # for run_native's per-run dump / --replay
     return _parse(text, usage)
 
 
@@ -298,6 +353,7 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         work_location=ex.get("work_location"),
         hr_name=ex.get("hr_name"), hr_designation=ex.get("hr_designation"), hr_email=ex.get("hr_email"),
         offer_date=ex.get("offer_date"), joining_date=ex.get("joining_date"),
+        contract_end_date=ex.get("contract_end_date"),
         salary=SalaryBreakup(
             ctc_annual=_f(sal.get("ctc_annual")), gross_monthly=_f(sal.get("gross_monthly")),
             net_monthly=_f(sal.get("net_monthly")), basic=_f(sal.get("basic")), hra=_f(sal.get("hra")),
@@ -332,12 +388,25 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         recommended_action=data.get("recommended_action", "REVIEW"),
         company_name_found=ex.get("company_name"),
         company_domain_found=ex["company_domain"],
-        flags=[AnalysisFlag(severity=f["severity"], title=str(f.get("title") or "Finding")[:80],
-                            detail=str(f.get("detail") or ""))
-               for f in (data.get("findings") or [])
-               if isinstance(f, dict) and f.get("severity") in ("red", "yellow")][:8],
+        flags=_findings(data.get("findings")),
     )
     return fields, analysis, usage
+
+
+def _findings(items) -> list:
+    """v1 item: {severity, title, detail}. v2 item: {code, detail} — its real severity and
+    title come from the code table in app/findings.py; here it is only carried through."""
+    out = []
+    for f in (items or []):
+        if not isinstance(f, dict):
+            continue
+        if f.get("code"):
+            out.append(AnalysisFlag(severity="yellow", code=str(f["code"]).strip().upper(),
+                                    title=str(f["code"]), detail=str(f.get("detail") or ""), source="llm"))
+        elif f.get("severity") in ("red", "yellow"):
+            out.append(AnalysisFlag(severity=f["severity"], title=str(f.get("title") or "Finding")[:80],
+                                    detail=str(f.get("detail") or "")))
+    return out[:8]
 
 
 def _json(text: str) -> Optional[dict]:

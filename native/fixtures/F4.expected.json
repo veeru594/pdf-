@@ -1,0 +1,40 @@
+{
+  "as_of": "2026-11-23",
+  "_src": "F4_thirdwave_hourly",
+  "skip": "PDF not available yet; sha256 + offer_date TODO",
+  "sha256": "TODO",
+  "_type": "3-page hourly part-time letter, text layer",
+  "_label_note": "Genuine. Old template dates (created 2024-11-05, modified 2025-07-04) are info only.",
+  "expect": {
+    "label": [
+      "LEGITIMATE",
+      "MANUAL REVIEW"
+    ],
+    "extracted.job_title": "Housekeeping Trainee",
+    "extracted.salary.ctc_annual": null,
+    "page_count": 3,
+    "salary_math.math_consistent": [
+      true,
+      null
+    ]
+  },
+  "ungraded": {
+    "offer_date": "TODO - June 2026, read exact day from letter"
+  },
+  "must_not_flag": [
+    "net pay unexplained",
+    "joining gap",
+    "modified 240 days"
+  ],
+  "truth": {
+    "pay_basis": "hourly",
+    "gross_per_hour": 71.06,
+    "employer_pf": 8.53,
+    "employer_esic": 2.31,
+    "ctc_per_hour": 81.9,
+    "employee_pf": 8.53,
+    "employee_esic": 0.53,
+    "net_per_hour": 62.0,
+    "valid_notes": "Net 62.00 = 71.06 - 8.53 (12% PF) - 0.53 (0.75% ESIC) exactly. Verification contact must not come from the letter itself."
+  }
+}

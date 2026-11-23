@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     verdict_manual_review: int = 51       # 51–79 → MANUAL REVIEW
     # < 51 → SUSPICIOUS
 
+    # ── FINDINGS FRAMEWORK (Stage A) — OFF = live behaviour unchanged ──
+    # ON: label/action/flags/summary come from app/findings.py; v2 prompt; watermark-only
+    # text layers go to OCR. Env: FINDINGS_V2=1
+    findings_v2: bool = False
+
     # ── DATE LOGIC ──────────────────────────────────────────────
     min_joining_gap_days: int = 1         # gaps above 0 are valid (short is flagged)
     max_joining_gap_days: int = 90

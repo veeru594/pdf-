@@ -1,0 +1,127 @@
+{
+  "as_of": "2026-11-23",
+  "_src": "F1_drf_scan",
+  "sha256": "5527dfecc7dd8f45f2ef2e6b55216b7d7f0b062f126e951412f5da9f7c8a5f95",
+  "_type": "2-page copier scan, no text layer (OCR), monthly + annual salary table A-E, ink signature",
+  "_label_note": "Genuine. Offer is 265 days old on as_of -> stale flag should be YELLOW, so MANUAL REVIEW is acceptable.",
+  "expect": {
+    "label": [
+      "LEGITIMATE",
+      "MANUAL REVIEW"
+    ],
+    "extracted.employment_type": "Permanent",
+    "extracted.salary.ctc_annual": 501758,
+    "extracted.offer_date": "2026-03-03",
+    "extracted.joining_date": "2026-03-16",
+    "page_count": 2,
+    "salary_math.math_consistent": true
+  },
+  "must_flag": [
+    {
+      "any": [
+        "offer age"
+      ],
+      "severity": "yellow",
+      "desc": "Offer age (yellow, not red)"
+    }
+  ],
+  "must_not_flag": [
+    "37,012",
+    "1,800",
+    "statutory cap",
+    "Gratuity",
+    "CIN",
+    "Human Resource",
+    "three pages"
+  ],
+  "truth": {
+    "pay_basis": "monthly+annual",
+    "A_earnings": {
+      "basic": [
+        17139,
+        205668
+      ],
+      "hra": [
+        6856,
+        82272
+      ],
+      "lta": [
+        0,
+        0
+      ],
+      "flexi": [
+        10282,
+        123384
+      ],
+      "subtotal_A": [
+        34277,
+        411324
+      ]
+    },
+    "B_deductions": {
+      "pf_employee": [
+        2057,
+        24684
+      ],
+      "esic": [
+        0,
+        0
+      ],
+      "pt": [
+        200,
+        2400
+      ],
+      "care_fund": [
+        20,
+        240
+      ],
+      "income_tax": [
+        0,
+        0
+      ],
+      "subtotal_B": [
+        2277,
+        27324
+      ]
+    },
+    "C_benefits": {
+      "insurance": [
+        1678,
+        20136
+      ],
+      "esic": [
+        0,
+        0
+      ],
+      "subtotal_C": [
+        1678,
+        20136
+      ]
+    },
+    "D_retirals": {
+      "pf_employer": [
+        2057,
+        24684
+      ],
+      "gratuity": [
+        0,
+        0
+      ],
+      "subtotal_D": [
+        2057,
+        24684
+      ]
+    },
+    "net_A_minus_B": [
+      32000,
+      384000
+    ],
+    "ctc_fixed_A_C_D": [
+      38012,
+      456144
+    ],
+    "variable_pay_annual": 45614,
+    "ctc_incl_variable_annual": 501758,
+    "valid_notes": "PF = 12% of full basic (valid, above the 15,000 ceiling). ESIC 0 is correct (gross > 21,000). Gratuity 0 'as per statutory act' is valid."
+  }
+}

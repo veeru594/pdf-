@@ -1,0 +1,62 @@
+{
+  "as_of": "2026-11-23",
+  "_src": "F7_compass_a",
+  "sha256": "4a73c7142352e713b5a718556778fc42b11a83625d8c4deb963157ef36d96c26",
+  "_type": "5-page Compass fixed-term letter re-saved through Word 2010; the e-sign box is only a picture, no embedded signature",
+  "_label_note": "Probably genuine content, but not the original signed file: the signature can't be verified. Must NOT claim a 'valid digital signature'.",
+  "expect": {
+    "label": [
+      "LEGITIMATE",
+      "MANUAL REVIEW"
+    ],
+    "extracted.employment_type": "Fixed-Term",
+    "extracted.joining_date": "2026-02-04",
+    "extracted.offer_date": null,
+    "extracted.company_cin": "U74110HR1997PTC064955",
+    "page_count": 5,
+    "salary_math.math_consistent": [
+      true,
+      null
+    ]
+  },
+  "ungraded": {
+    "contract_end_date": "2026-12-31"
+  },
+  "must_flag": [
+    {
+      "any": [
+        "image only",
+        "picture",
+        "not verifiable",
+        "cannot be verified",
+        "unverifiable"
+      ],
+      "desc": "E-sign shown as image only, not verifiable (info/yellow)"
+    },
+    {
+      "any": [
+        "offer age"
+      ],
+      "severity": "yellow",
+      "desc": "Offer age from effective date 2026-02-04 (yellow)"
+    }
+  ],
+  "must_not_flag": [
+    "HRA",
+    "author mismatch",
+    "pdf author",
+    "author field",
+    "author/issuer",
+    "valid digital signature"
+  ],
+  "truth": {
+    "earnings": {
+      "basic": 15802,
+      "da": 2391,
+      "hra": 0
+    },
+    "gross_monthly": 18193,
+    "esign_date": "2026-01-23 (before effective date: normal)",
+    "pdf_meta": "Created = Modified 2026-02-13"
+  }
+}

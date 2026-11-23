@@ -12,7 +12,7 @@ from app.models import RawPDFData, ImageData, PDFMetadata
 from app.config import settings
 
 
-def read_pdf(file_bytes: bytes) -> RawPDFData:
+def read_pdf(file_bytes: bytes, as_of: Optional[datetime] = None) -> RawPDFData:
     """
     Extract everything we can from the PDF without Claude.
     - Full text (all pages) — with OCR fallback for image-based PDFs
@@ -26,7 +26,7 @@ def read_pdf(file_bytes: bytes) -> RawPDFData:
 
     result.full_text = _extract_text(file_bytes, result)
     result.images = _extract_images(file_bytes, result)
-    result.metadata = _extract_metadata(file_bytes, result)
+    result.metadata = _extract_metadata(file_bytes, result, as_of)
     result.red_phrases_found = _scan_red_phrases(result.full_text)
     result.placeholder_scan = _scan_placeholders(file_bytes, result)
     result.tamper_artifacts = _scan_floating_dates(file_bytes, result)
@@ -96,6 +96,10 @@ def _extract_text(file_bytes: bytes, result: RawPDFData) -> str:
                 if text:
                     pages.append(text)
             text = "\n".join(pages)
+            if settings.findings_v2 and text.strip() and _watermark_only(text):
+                result.extraction_warnings.append(
+                    "Text layer is only a scanner watermark — treated as no text layer")
+                return _ocr_pdf(file_bytes, result)
             if text.strip():
                 return text
     except Exception as e:
@@ -104,6 +108,15 @@ def _extract_text(file_bytes: bytes, result: RawPDFData) -> str:
     # Fallback: OCR via Claude Vision
     result.extraction_warnings.append("No text layer found — falling back to OCR")
     return _ocr_pdf(file_bytes, result)
+
+
+_WATERMARKS = re.compile(r"scanned\s+with\s+\w+|camscanner|adobe\s+scan|genius\s+scan|"
+                         r"microsoft\s+lens|office\s+lens|docscanner|tapscanner", re.I)
+
+
+def _watermark_only(text: str) -> bool:
+    """A scan app's stamp ('CamScanner') or a few stray characters is not a text layer."""
+    return len(re.findall(r"[A-Za-z]", _WATERMARKS.sub("", text))) < 40
 
 
 def _ocr_pdf(file_bytes: bytes, result: RawPDFData) -> str:
@@ -240,7 +253,7 @@ def _extract_images(file_bytes: bytes, result: RawPDFData) -> ImageData:
 
 # ── METADATA EXTRACTION ─────────────────────────────────────────
 
-def _extract_metadata(file_bytes: bytes, result: RawPDFData) -> PDFMetadata:
+def _extract_metadata(file_bytes: bytes, result: RawPDFData, as_of: Optional[datetime] = None) -> PDFMetadata:
     meta = PDFMetadata()
 
     try:
@@ -276,7 +289,7 @@ def _extract_metadata(file_bytes: bytes, result: RawPDFData) -> PDFMetadata:
 
         # ── CHECK 2: Future creation date (impossible) ───────────────
         if created:
-            days_ahead = (created - datetime.now()).days
+            days_ahead = (created - (as_of or datetime.now())).days
             if days_ahead > 1:
                 suspicious.append(f"Creation date is {days_ahead} days in the future — impossible, clock tampering suspected")
 
