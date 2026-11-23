@@ -97,6 +97,8 @@ class ExtractedFields(BaseModel):
     offer_date: Optional[str] = None
     joining_date: Optional[str] = None
     contract_end_date: Optional[str] = None   # fixed-term end (findings_v2 CONTRACT_ENDED)
+    pay_basis: Optional[str] = None            # salary_v2: monthly | annual | hourly | mixed
+    salary_rows: list = []                     # salary_v2: [label, section, category, period, raw, handwritten]
     salary: SalaryBreakup = SalaryBreakup()
     extraction_notes: Optional[str] = None
 
@@ -217,6 +219,7 @@ class AnalysisResult(BaseModel):
     score_breakdown: ScoreBreakdown = ScoreBreakdown()
     flags: list[AnalysisFlag] = []
     notes: list[AnalysisFlag] = []   # findings_v2: info-level findings (never affect the verdict)
+    salary_check: dict = {}          # salary_v2: reconcile() result (checks C1-C7 + per-row status)
     penalties: list[dict] = []
     letter_summary: dict = {}
     image_details: dict = {}

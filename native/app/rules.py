@@ -750,7 +750,7 @@ def compute_final_score(
 
     # ── FINDINGS FRAMEWORK (Stage A) — when ON, findings alone decide label, action,
     # flags and summary; gates/penalties above are superseded. OFF = unchanged. ──
-    summary, notes = analysis.summary, []
+    summary, notes, salary_check = analysis.summary, [], {}
     if settings.findings_v2:
         from app import findings as F
         _fs = F.collect_findings(
@@ -758,6 +758,13 @@ def compute_final_score(
             date_logic=date_logic, salary_math=salary_math, completeness=completeness,
             template_found=template_found, has_conservative=has_conservative,
             online_unverifiable=_online_unverifiable, total_raw=total_raw, as_of=as_of)
+        if settings.salary_v2 in ("shadow", "on"):
+            from app import salary as S
+            _ocr, _photo = F.scan_source(raw)
+            salary_check = S.reconcile(fields.salary_rows, text=raw.full_text, text_layer=not _ocr, photo=_photo)
+            if settings.salary_v2 == "on":
+                _fs = [f for f in _fs if f.code != "SAL_MATH_MISMATCH"]   # replaced by C2-C7
+            _fs += S.findings(salary_check, shadow=settings.salary_v2 == "shadow")
         verdict, verdict_color, recommended_action = F.derive_verdict(_fs)
         _pillar_score = max(0, int(round(total_raw)))
         final_score = F.clamp_score(_pillar_score, verdict)   # always clamp (no Gate 1 exemption)
@@ -777,6 +784,7 @@ def compute_final_score(
         score_breakdown=breakdown,
         flags=all_flags,
         notes=notes,
+        salary_check=salary_check,
         penalties=penalties,
         letter_summary=letter_summary,
         image_details={

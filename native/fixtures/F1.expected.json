@@ -14,7 +14,32 @@
     "extracted.offer_date": "2026-03-03",
     "extracted.joining_date": "2026-03-16",
     "page_count": 2,
-    "salary_math.math_consistent": true
+    "salary_math.math_consistent": true,
+    "salary_check.checks.C2.status": [
+      "pass",
+      null
+    ],
+    "salary_check.checks.C3.status": [
+      "pass",
+      null
+    ],
+    "salary_check.checks.C4.status": [
+      "pass",
+      null
+    ],
+    "salary_check.checks.C5.status": [
+      "pass",
+      null
+    ],
+    "salary_check.checks.C6.status": [
+      "pass",
+      null
+    ],
+    "salary_check.checks.C7.status": [
+      "pass",
+      "skip",
+      null
+    ]
   },
   "must_flag": [
     {

@@ -42,7 +42,8 @@ def same(want, got):
     if isinstance(want, str) and isinstance(got, str):
         norm = lambda x: " ".join(x.lower().replace("-", " ").replace("_", " ").split())
         # "Fixed-Term" == "fixed term" == "Fixed-Term Contract" (until employment_type is an enum)
-        return norm(want).removesuffix(" contract") == norm(got).removesuffix(" contract")
+        alias = lambda x: norm(x).removesuffix(" contract").removeprefix("contract/")
+        return alias(want) == alias(got)   # + "Contract/Fixed-term" (the prompt's own label)
     return want == got
 
 

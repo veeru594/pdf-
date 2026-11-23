@@ -8,10 +8,45 @@
     "label": "MANUAL REVIEW",
     "extracted.offer_date": "2026-04-02",
     "extracted.joining_date": "2026-04-06",
-    "extracted.salary.ctc_annual": 14000,
     "extracted.company_cin": "33AASFV0588N1ZC",
     "extracted.employment_type": null,
-    "page_count": 1
+    "page_count": 1,
+    "salary_check.checks.C2.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C3.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C4.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C5.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C6.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C7.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ]
   },
   "_mapping_notes": "ctc_annual_as_written -> salary.ctc_annual; gst -> company_cin (parser falls back to GST when no CIN); employment_type 'not stated' -> null",
   "must_flag": [
@@ -38,6 +73,12 @@
         "lower confidence"
       ],
       "desc": "Scanned photo: lower confidence"
+    },
+    {
+      "any": [
+        "verify against the image"
+      ],
+      "desc": "SAL_VERIFY_IMAGE (handwritten/photo amount)"
     }
   ],
   "must_not_flag": [
@@ -48,5 +89,9 @@
     "gst_state": "33 = Tamil Nadu, matches Chennai address",
     "letter_type": "'expression of interest', formal appointment letter to follow",
     "notes": "Handwritten fill-ins on a printed form are normal for this letter type. 'BANGALAORE' typo is in the printed letterhead itself."
+  },
+  "ungraded": {
+    "ctc_annual_as_written": 14000,
+    "_why": "handwritten on a phone photo: read as 144,000 / 144,000 / 12,000 across runs - never confirmed"
   }
 }

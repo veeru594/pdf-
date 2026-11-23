@@ -17,6 +17,41 @@
     "salary_math.math_consistent": [
       true,
       null
+    ],
+    "salary_check.checks.C3.status": [
+      "pass",
+      "skip",
+      null
+    ],
+    "salary_check.checks.C2.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C4.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C5.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C6.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
+    ],
+    "salary_check.checks.C7.status": [
+      "pass",
+      "skip",
+      "unconfirmed",
+      null
     ]
   },
   "ungraded": {

@@ -53,6 +53,16 @@ CODES = {
     "CONTACT_SUSPICIOUS":         ("yellow", "Suspicious contact details", "llm"),
     "DATES_INCONSISTENT":         ("yellow", "Dates contradict each other", "llm"),
     "PAYMENT_REQUESTED":          ("yellow", "Candidate asked to pay or share bank details", "llm"),  # red if quoted
+    # ── salary reconciliation (Stage B, app/salary.py) ──
+    "SAL_PERIOD_MISMATCH":        ("yellow", "Annual pay is not 12 x monthly", "code"),
+    "SAL_GROSS_MISMATCH":         ("yellow", "Earnings do not add up to gross", "code"),
+    "SAL_DEDUCTION_MISMATCH":     ("yellow", "Deductions do not add up to their total", "code"),
+    "SAL_NET_MISMATCH":           ("yellow", "Gross minus deductions is not the net pay", "code"),
+    "SAL_CTC_MISMATCH":           ("yellow", "Salary components do not add up to CTC", "code"),
+    "SAL_CTC_INCONSISTENT":       ("yellow", "CTC in the letter differs from the salary table", "code"),
+    "SAL_VERIFY_IMAGE":           ("yellow", "Amount read from handwriting/photo - verify against the image", "code"),
+    "SAL_UNPARSED":               ("info",   "Salary amount could not be read", "code"),
+    "SAL_MISCOPIED":              ("info",   "Transcribed amount not found in PDF text", "code"),
     # ── notes ──
     "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
     "META_STRIPPED":              ("info",   "PDF metadata stripped", "code"),
@@ -73,6 +83,17 @@ def _f(code, detail="", title=None, source="code", severity=None) -> AnalysisFla
     sev, default_title, _ = CODES[code]
     return AnalysisFlag(code=code, severity=severity or sev, title=title or default_title,
                         detail=detail, source=source)
+
+
+def scan_source(raw) -> tuple[bool, bool]:
+    """(ocr_used, phone_photo). A phone photo = scanner-app watermark text layer or app
+    name in metadata; a copier scan (no text layer at all) is OCR but not a photo."""
+    warn = raw.extraction_warnings or []
+    ocr = any(w.startswith(("No text layer found", "Text layer is only")) for w in warn)
+    cw = (raw.metadata.created_with or "").lower()
+    photo = ocr and (any(w.startswith("Text layer is only") for w in warn)
+                     or "camscanner" in cw or "camscanner" in (raw.full_text or "").lower())
+    return ocr, photo
 
 
 def _date(s) -> Optional[datetime]:
@@ -148,7 +169,7 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
     now = as_of or datetime.now()
     meta = raw.metadata
     warn = raw.extraction_warnings or []
-    ocr_used = any(w.startswith(("No text layer found", "Text layer is only")) for w in warn)
+    ocr_used, _photo = scan_source(raw)
     out = []
 
     # hard evidence
@@ -188,9 +209,8 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
                       f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Ask HR why."))
 
     if ocr_used:
-        photo = "camscanner" in (raw.full_text or "").lower() or "camscanner" in cw
         out.append(_f("SCAN_LOW_CONFIDENCE",
-                      ("Phone-photo scan (CamScanner)" if photo else "Scanned image, no text layer")
+                      ("Phone-photo scan (scanner app)" if _photo else "Scanned image, no text layer")
                       + " - text was read by OCR; fonts and edits cannot be checked."))
 
     if has_conservative:

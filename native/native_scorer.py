@@ -249,6 +249,56 @@ Findings = only what YOU observed in the pages/text."""),
 _SYSTEM_V2 = _v2(_SYSTEM)
 
 
+# ── salary_v2 prompt (on top of v2): transcribe salary rows, never compute ──
+def _v2_salary(s: str) -> str:
+    import re as _re
+    subs = [
+        # the India-norms SALARY bullets go (statutory/arithmetic checks are code now);
+        # the signature/HR bullets under the same banner stay, re-headed
+        (r"═══ INDIA-SPECIFIC NORMS \(do NOT penalize these — they are correct practice\) ═══\nSALARY \(salary_details pillar\):\n.*?\nSIGNATURE / HR \(",
+         "═══ SIGNATURE / HR NORMS (do NOT penalize these — they are correct practice) ═══\nSIGNATURE / HR ("),
+        (r"salary_details \(11\)         VERIFY EVERY NUMBER the letter states:.*?treat as an error\.",
+         "salary_details (11)         TRANSCRIBE every printed amount into salary_rows exactly as printed — do NOT\n"
+         "                              add, subtract or check sums; the system does all arithmetic. Score this pillar\n"
+         "                              only on how clearly pay is stated (breakdown present, period stated, CTC stated)."),
+    ]
+    for pat, new in subs:
+        s, n = _re.subn(pat, lambda m: new, s, flags=_re.S)
+        assert n == 1, f"salary_v2 swap failed: {pat[:40]!r}"
+    swaps = [
+        ("company_domain = the company's OWN domain only — never a free-mail provider (gmail/yahoo/outlook/…); null if none.",
+         """company_domain = the company's OWN domain only — never a free-mail provider (gmail/yahoo/outlook/…); null if none.
+offer_date = the letter's OWN issue date as printed (e.g. its "Date:" line). Never the effective, joining or
+acceptance date. null if the letter prints no issue date of its own.
+salary_rows = EVERY printed amount, one row per amount (a table with monthly AND annual columns gives two rows
+per label), as [label, section, category, period, raw, handwritten]:
+  label    as printed ("Basic", "HRA", "Sub Total (A)")
+  section  "body" for amounts in the letter's sentences, else the table/annexure heading as printed
+  category earning | deduction | employer_contribution | benefit | variable | gross_total | deduction_total |
+           net | ctc | subtotal (any other subtotal/total row) | other
+  period   monthly | annual | hourly | one_time
+  raw      the amount EXACTLY as printed ("17,139", "2.05 L", "Nil") — never converted or recomputed
+  handwritten  true if the amount is written by hand
+pay_basis = monthly | annual | hourly | mixed (how the letter states pay)."""),
+        ('''    "salary": {"ctc_annual": null,''',
+         '''    "pay_basis": null, "salary_rows": [],
+    "salary": {"ctc_annual": null,'''),
+    ]
+    for old, new in swaps:
+        assert s.count(old) == 1, f"salary_v2 swap failed: {old[:50]!r}"
+        s = s.replace(old, new)
+    return s
+
+
+_SYSTEM_V2_SALARY = _v2_salary(_SYSTEM_V2)
+
+
+def _system() -> str:
+    if settings.findings_v2 and settings.salary_v2 in ("shadow", "on"):
+        return _SYSTEM_V2_SALARY
+    return _SYSTEM_V2 if settings.findings_v2 else _SYSTEM
+
+
 def score_native(raw: RawPDFData) -> tuple[ExtractedFields, AIAnalysisResult, dict]:
     """Single Claude call: extract fields + score the 8 model-judged pillars.
     Only PDF-intrinsic forensic signals are fed (they're known before the call);
@@ -283,7 +333,7 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
 {raw.full_text[:18000]}"""
 
     content: list = [
-        {"type": "text", "text": _SYSTEM_V2 if settings.findings_v2 else _SYSTEM, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": _system(), "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": data_block},
     ]
     # rendered_pages / signature_crop are stored as data URLs (data:image/png;base64,...)
@@ -308,7 +358,8 @@ Virtual printer (re-printed copy): {raw.metadata.virtual_printer or 'None'}
 
     resp = get_client().messages.create(
         model=NATIVE_MODEL,
-        max_tokens=_MAX_TOKENS,
+        # salary_rows can add ~40 rows of output; ceiling only, unused tokens aren't billed
+        max_tokens=_MAX_TOKENS + (3000 if settings.salary_v2 in ("shadow", "on") else 0),
         messages=[{"role": "user", "content": content}],
     )
     u = resp.usage
@@ -354,6 +405,8 @@ def _parse(text: str, usage: dict) -> tuple[ExtractedFields, AIAnalysisResult, d
         hr_name=ex.get("hr_name"), hr_designation=ex.get("hr_designation"), hr_email=ex.get("hr_email"),
         offer_date=ex.get("offer_date"), joining_date=ex.get("joining_date"),
         contract_end_date=ex.get("contract_end_date"),
+        pay_basis=ex.get("pay_basis"),
+        salary_rows=ex.get("salary_rows") if isinstance(ex.get("salary_rows"), list) else [],
         salary=SalaryBreakup(
             ctc_annual=_f(sal.get("ctc_annual")), gross_monthly=_f(sal.get("gross_monthly")),
             net_monthly=_f(sal.get("net_monthly")), basic=_f(sal.get("basic")), hra=_f(sal.get("hra")),

@@ -207,6 +207,7 @@ def write_dump(out: dict, as_of=None, replay_of: str = None) -> Path:
         "gates": {"hard_gate": r.hard_gate_reason if r.hard_gate_triggered else None,
                   "penalties": r.penalties},
         "salary_math": out["salary_math"], "date_logic": out["date_logic"],
+        "salary_check": r.salary_check,   # salary_v2: C1-C7 + per-row status
         "dns": out["dns"].model_dump(), "company_online": out["company_online"].model_dump(),
         "tokens": {k: u[k] for k in ("input", "output", "cache_write", "cache_read")},
         "cost_inr": round(cost_inr(u), 2) if not replay_of else 0.0,

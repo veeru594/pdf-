@@ -109,4 +109,52 @@ try:
 finally:
     settings.findings_v2 = False
 
+# 7. Salary reconciliation (Stage B): the model transcribes, code does the arithmetic.
+from app.salary import parse_amount, reconcile, findings as sal_findings
+assert parse_amount("17,139") == (17139.0, 17139.0) and parse_amount("₹ 2.05 L")[0] == 205000.0
+assert parse_amount("Rs. 5,01,758/-")[0] == 501758.0 and parse_amount("Nil") == (0.0, None)
+assert parse_amount("71.06 per hour")[0] == 71.06 and parse_amount("as per Act") == (None, None)
+
+# F1's reviewed salary table (truth block), monthly + annual: must reconcile on every check.
+T = [("Basic", "earning", 17139, 205668), ("HRA", "earning", 6856, 82272), ("LTA", "earning", 0, 0),
+     ("Flexi", "earning", 10282, 123384), ("Sub Total (A)", "gross_total", 34277, 411324),
+     ("PF Employee", "deduction", 2057, 24684), ("ESIC", "deduction", 0, 0), ("PT", "deduction", 200, 2400),
+     ("Care Fund", "deduction", 20, 240), ("Income Tax", "deduction", 0, 0), ("Sub Total (B)", "deduction_total", 2277, 27324),
+     ("Insurance", "benefit", 1678, 20136), ("Sub Total (C)", "subtotal", 1678, 20136),
+     ("PF Employer", "employer_contribution", 2057, 24684), ("Gratuity", "employer_contribution", 0, 0),
+     ("Sub Total (D)", "subtotal", 2057, 24684), ("Net (A-B)", "net", 32000, 384000),
+     ("CTC Fixed (A+C+D)", "ctc", 38012, 456144)]
+rows = [[l, "Annexure", c, "monthly", f"{m:,}", False] for l, c, m, _ in T] + \
+       [[l, "Annexure", c, "annual", f"{a:,}", False] for l, c, _, a in T] + \
+       [["Variable Pay", "Annexure", "variable", "annual", "45,614", False],
+        ["CTC incl. variable", "Annexure", "ctc", "annual", "5,01,758", False]]
+f1_text = " ".join(f"{m:,} {a:,}" for _, _, m, a in T) + " 45,614 5,01,758"
+res = reconcile(rows, text=f1_text, text_layer=True)
+assert {c: v["status"] for c, v in res["checks"].items()} == \
+    {"C1": "pass", "C2": "pass", "C3": "pass", "C4": "pass", "C5": "pass", "C6": "pass", "C7": "skip"}, res["checks"]
+# Real F1 transcription quirks: "Sub Total (A)" labelled subtotal; variable printed 0 monthly
+# (annual-only); "CTC incl. variable" monthly printed "NA" (blank, not zero).
+_SEC = {"earning": "A", "gross_total": "A", "deduction": "B", "deduction_total": "B", "benefit": "C",
+        "employer_contribution": "D"}
+_SUB = {"Sub Total (A)": "A", "Sub Total (B)": "B", "Sub Total (C)": "C", "Sub Total (D)": "D"}
+quirk = [[l, _SUB.get(l) or _SEC.get(c, "Summary"), "subtotal" if l == "Sub Total (A)" else c, p, v, h]
+         for l, s, c, p, v, h in rows] + \
+        [["Variable Pay", "Annexure", "variable", "monthly", "0", False],
+         ["CTC incl. variable", "Annexure", "ctc", "monthly", "NA", False]]
+qres = reconcile(quirk, text=f1_text + " 0", text_layer=True)
+assert all(qres["checks"][c]["status"] == "pass" for c in ("C1", "C2", "C3", "C4", "C5", "C6")), qres["checks"]
+frm = reconcile([["EPF", "B", "deduction", "monthly", "12% of Applicable PF Wage", False],
+                 ["P. Tax", "B", "deduction", "monthly", "As Applicable", False]], text="", text_layer=True)
+assert frm["checks"]["C1"]["status"] != "fail" and {r["status"] for r in frm["rows"]} == {"formula"}
+bad = [r[:] for r in rows]; bad[16][4] = "33,000"                       # monthly net altered
+assert reconcile(bad, text=f1_text + " 33,000")["checks"]["C5"]["status"] == "fail"
+miss = reconcile(bad, text=f1_text)                                    # 33,000 not in the PDF text
+assert miss["checks"]["C5"]["status"] == "unconfirmed" and miss["miscopied"] == ["Net (A-B)"]
+hand = reconcile([["CTC", "Annexure", "ctc", "annual", "14,000", True],
+                  ["Gross", "Annexure", "gross_total", "annual", "12,000", False]], photo=True, text_layer=False)
+assert hand["verify_image"] and hand["checks"]["C6"]["status"] == "unconfirmed"
+assert [f.code for f in sal_findings(hand, shadow=True)] == ["SAL_VERIFY_IMAGE"]
+assert sal_findings(hand, shadow=True)[0].severity == "info"            # shadow never touches the verdict
+assert sal_findings(hand, shadow=False)[0].severity == "yellow"
+
 print("OK - all core checks passed")

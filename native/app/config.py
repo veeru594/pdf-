@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # ON: label/action/flags/summary come from app/findings.py; v2 prompt; watermark-only
     # text layers go to OCR. Env: FINDINGS_V2=1
     findings_v2: bool = False
+    # Stage B salary reconciliation (needs findings_v2): off | shadow | on. Env: SALARY_V2=shadow
+    salary_v2: str = "off"
 
     # ── DATE LOGIC ──────────────────────────────────────────────
     min_joining_gap_days: int = 1         # gaps above 0 are valid (short is flagged)
