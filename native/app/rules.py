@@ -750,7 +750,7 @@ def compute_final_score(
 
     # ── FINDINGS FRAMEWORK (Stage A) — when ON, findings alone decide label, action,
     # flags and summary; gates/penalties above are superseded. OFF = unchanged. ──
-    summary, notes, salary_check, report = analysis.summary, [], {}, {}
+    summary, notes, salary_check = analysis.summary, [], {}
     if settings.findings_v2:
         from app import findings as F
         _emp_note = F.normalize_employment(fields, raw.full_text) if settings.stage_c else None
@@ -793,7 +793,6 @@ def compute_final_score(
         flags=all_flags,
         notes=notes,
         salary_check=salary_check,
-        report=report,
         penalties=penalties,
         letter_summary=letter_summary,
         image_details={

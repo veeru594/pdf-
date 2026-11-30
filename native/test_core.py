@@ -37,7 +37,7 @@ assert titles["Composite Forgery Detected"] == "red" and "Visual Analysis Incomp
 assert "Score Capped" in titles and "Re-printed Copy, Not the Original" in titles
 assert "Mixed date formats" in titles
 from pdf_report import build_pdf as _bp
-assert not r.report and _bp(r, "t.pdf")[:4] == b"%PDF"      # switch OFF: old report path unchanged
+assert _bp(r, "t.pdf")[:4] == b"%PDF"      # switch OFF: old report path unchanged
 
 # 3. Ajay (known fake): still caught by the composite scan, AND now also by re-print + title.
 ajay = Path(__file__).parent.parent / "production" / "Ajay Offer Letter (1).pdf"
@@ -291,9 +291,52 @@ try:
     _r = TestClient(main_native.app).post("/analyze", files={"file": ("t.pdf", _pdf, "application/pdf")})
     assert _r.status_code == 200 and _r.headers["content-type"].startswith("application/json"), _r.text[:300]
     _j = _r.json()
-    assert _j["model"] and "next_step" not in (_j.get("report") or {})
+    assert _j["model"] and "next_step" not in _j and "report" not in _j
 finally:
     AC._client = _saved_client
     settings.findings_v2, settings.salary_v2, settings.stage_c = False, "off", False
 
 print("OK - all core checks passed")
+
+# ── metadata marker + no-date note + acceptance-blank exclusion (2026-11-30) ──
+import native_prep as _NP
+import fitz
+_d = fitz.open(); _d.new_page().insert_text((50, 80), "Signature: ________\nDate: ______")
+_d.set_metadata({"author": "HR", "subject": "SPECIMEN - not a real offer"}); _mb = _d.tobytes()
+_mm = _extract_metadata(_mb, RawPDFData())
+assert _mm.marker and _mm.marker.lower() == "specimen" and not _mm.created_date, _mm
+assert _NP._rescan_placeholders(_NP._page_texts(_mb)) == [], "acceptance blanks must not count as placeholders"
+assert _NP._rescan_placeholders(["Dear {{candidate_name}},"]), "real placeholders must still be caught"
+print("OK - metadata marker / acceptance-blank checks passed")
+
+# ── claimed company domain that does not exist -> RED (DOMAIN_FAKE), typo guard, timeout (2026-11-30) ──
+# No network: DnsResult is built by hand.
+from app import findings as _F
+from app.models import ExtractedFields as _EF, CompanyOnlineResult as _COR, DnsResult as _DNS
+from datetime import datetime as _dt
+def _codes(text, dom, valid=False, err=False, hr=None):
+    settings.findings_v2 = True
+    try:
+        fs = _F.collect_findings(fields=_EF(company_name="X Pvt Ltd", company_domain=dom, hr_email=hr),
+            raw=RawPDFData(full_text=text), analysis=analysis.model_copy(update={"flags": []}),
+            dns=_DNS(domain=dom, dns_valid=valid, mx_records_exist=valid, lookup_error=err,
+                     note="domain does not exist (NXDOMAIN)" if not (valid or err) else "timeout"),
+            company_online=_COR(checked=True), date_logic={}, salary_math={}, completeness=1.0,
+            template_found=[], has_conservative=False, online_unverifiable=err, total_raw=78,
+            as_of=_dt(2026, 11, 30))
+    finally:
+        settings.findings_v2 = False
+    return {f.code: f.severity for f in fs}
+_rv = "www.ravenstoneanalytics.in | hr@ravenstoneanalytics.in"
+_c = _codes(_rv, "ravenstoneanalytics.in")
+assert _c.get("DOMAIN_FAKE") == "red" and "DOMAIN_NO_DNS" not in _c, _c            # 1. Ravenstone -> red
+assert _F.derive_verdict([_F._f("DOMAIN_FAKE", "x")])[0] == "SUSPICIOUS"
+_c = _codes("hr@vertexgroupofcomapnies.com  www.vertexgroupofcompanies.com", "vertexgroupofcomapnies.com")
+assert _c.get("DOMAIN_NO_DNS") == "yellow" and "DOMAIN_FAKE" not in _c, _c         # 2. typo -> yellow
+_c = _codes("Contact: acme.hr@gmail.com", None)
+assert "DOMAIN_FAKE" not in _c and "DOMAIN_NO_DNS" not in _c, _c                    # 3. Gmail only -> no domain flag
+_c = _codes(_rv, "ravenstoneanalytics.in", err=True)
+assert "DOMAIN_FAKE" not in _c and "DOMAIN_NO_DNS" not in _c, _c                    # 4. DNS timeout -> no domain flag
+_c = _codes("Visit www.ravenstoneanalytics.in  hr: acme.hr@gmail.com", "ravenstoneanalytics.in")
+assert _c.get("DOMAIN_NO_DNS") == "yellow" and "DOMAIN_FAKE" not in _c, _c         # website only -> yellow
+print("OK - fake-domain checks passed")

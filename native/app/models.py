@@ -32,6 +32,7 @@ class PDFMetadata(BaseModel):
     # Re-print / provenance signals
     title: Optional[str] = None            # e.g. "Dr.R.pdf" — the file it was printed from
     virtual_printer: Optional[str] = None  # e.g. "Microsoft: Print To PDF" → re-printed copy
+    marker: Optional[str] = None           # "specimen"/"sample"/... found in title/subject/keywords
 
 
 class RawPDFData(BaseModel):
@@ -66,7 +67,6 @@ class SalaryBreakup(BaseModel):
     gratuity: Optional[float] = None
     special_allowance: Optional[float] = None
     joining_bonus: Optional[float] = None
-    other_components: dict = {}
 
 
 class DnsResult(BaseModel):
@@ -155,9 +155,7 @@ class AIAnalysisResult(BaseModel):
 
     # ── Flags + structured check lists ──────────────────────────
     flags: list[AnalysisFlag] = []
-    critical_issues: list[str] = []
     warnings: list[str] = []
-    passed_checks: list[str] = []
 
     # ── Domain rescued from letterhead images ───────────────────
     # Populated when analyze_letter can read the domain from rendered page images
@@ -227,7 +225,6 @@ class AnalysisResult(BaseModel):
     flags: list[AnalysisFlag] = []
     notes: list[AnalysisFlag] = []   # findings_v2: info-level findings (never affect the verdict)
     salary_check: dict = {}          # salary_v2: reconcile() result (checks C1-C7 + per-row status)
-    report: dict = {}                # reserved (currently unused)
     model: str = ""                  # Claude model that scored this letter (as reported by the API)
     penalties: list[dict] = []
     letter_summary: dict = {}

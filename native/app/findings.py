@@ -34,12 +34,14 @@ CODES = {
     "NO_ONLINE_PRESENCE":         ("info",   "No verifiable online presence", "code"),
     "DESIGN_TOOL_METADATA":       ("yellow", "Made with a design/editing tool", "code"),
     "META_FUTURE_CREATION":       ("yellow", "PDF creation date in the future", "code"),
+    "META_SPECIMEN_MARKER":       ("yellow", "PDF properties say it is not a real document", "code"),
     "REPRINTED_COPY":             ("yellow", "Re-printed copy, not the original", "code"),
     "EDIT_ARTIFACT":              ("yellow", "Possible edit artifact", "code"),
     "ONLINE_EDITOR":              ("yellow", "Processed with an online PDF editor", "code"),
     "SAL_MATH_MISMATCH":          ("yellow", "Salary figures do not add up", "code"),
     "LOW_COMPLETENESS":           ("yellow", "Key fields missing", "code"),
     "DOMAIN_NO_DNS":              ("yellow", "Company domain does not resolve", "code"),
+    "DOMAIN_FAKE":                ("red",    "Company domain in the letter does not exist", "code"),
     "PROCESSING_ERROR":           ("yellow", "Document processing issue", "code"),
     "AI_FAILED":                  ("yellow", "AI scoring failed", "code"),
     "SCORE_BELOW_80":             ("info",   "Score below 80", "code"),
@@ -77,6 +79,7 @@ CODES = {
     # ── notes ──
     "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
     "META_STRIPPED":              ("info",   "PDF metadata stripped", "code"),
+    "META_NO_DATE":               ("info",   "No creation date in the PDF", "code"),
     "SHORT_JOIN_GAP":             ("info",   "Very short joining gap", "code"),
     "NO_MX":                      ("info",   "No mail server on domain", "code"),
     "SCORE_CAPPED":               ("info",   "Score capped to match label", "code"),
@@ -96,7 +99,6 @@ def _f(code, detail="", title=None, source="code", severity=None) -> AnalysisFla
                         detail=detail, source=source)
 
 
-EMPLOYMENT_TYPES = ("Permanent", "Fixed-Term", "Trainee", "Intern", "Part-Time", "Consultant", "Not stated")
 _EMP_MAP = [(r"fixed|contract|temporar|tenure|term\b", "Fixed-Term"), (r"intern", "Intern"),
             (r"trainee|apprentic|\bget\b|\bmt\b", "Trainee"), (r"part", "Part-Time"),
             (r"consult|retainer|freelanc", "Consultant"), (r"permanent|regular", "Permanent")]
@@ -209,6 +211,25 @@ def name_mismatch(text: str, exclude: set) -> Optional[str]:
 
 
 # ── collect ──────────────────────────────────────────────────────────────────
+_DOMAIN_RX = re.compile(r"(?<![\w@.-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-])")
+
+
+def claimed_domain_is_fake(domain: str, text: str, fields) -> bool:
+    """RED only when the letter's own email uses the non-resolving domain AND the letter
+    does not also contain a near-identical spelling (a typo like 'comapnies' next to
+    the correct 'companies' - seen in 4/418 genuine corpus letters - stays yellow).
+    Caller has already ruled out DNS lookup errors."""
+    from difflib import SequenceMatcher
+    domain = domain.lower()
+    text = (text or "").lower()
+    emails = re.findall(r"[\w.+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", " ".join(
+        [text, (getattr(fields, "hr_email", None) or "").lower(), (getattr(fields, "company_email", None) or "").lower()]))
+    if not any(e == domain or e.endswith("." + domain) for e in emails):
+        return False   # only a website / letterhead mention: could be a typo -> yellow
+    others = {d for d in _DOMAIN_RX.findall(text) + emails if d != domain and not d.endswith("." + domain)}
+    return not any(SequenceMatcher(None, domain, d).ratio() >= 0.85 for d in others)
+
+
 def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, salary_math,
                      completeness, template_found, has_conservative, online_unverifiable,
                      total_raw, as_of: Optional[datetime] = None) -> list:
@@ -282,8 +303,12 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
     if (company_online.checked and not company_online.found and not dns.dns_valid
             and not dns.lookup_error):
         out.append(_f("NO_ONLINE_PRESENCE", f"{company_online.note or 'Company domain and web search both failed.'}"))
-    if dns.domain and not dns.dns_valid:
-        out.append(_f("DOMAIN_NO_DNS", f"{dns.domain} - {dns.note or 'could not verify domain'}"))
+    if dns.domain and not dns.dns_valid and not dns.lookup_error:   # a DNS timeout is not "does not exist"
+        if claimed_domain_is_fake(dns.domain, raw.full_text, fields):
+            out.append(_f("DOMAIN_FAKE", f"The letter's own email address uses {dns.domain}, and that domain "
+                          f"does not exist ({dns.note}). A real company's email domain always exists."))
+        else:
+            out.append(_f("DOMAIN_NO_DNS", f"{dns.domain} - {dns.note or 'could not verify domain'}"))
     if dns.domain and dns.dns_valid and not dns.mx_records_exist:
         out.append(_f("NO_MX", f"{dns.domain} has no MX records"))
 
@@ -314,6 +339,14 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
                       f"Modified {meta.modification_gap_days} days after creation (e.g. a reused template)."))
     if not meta.author and not meta.created_date and not meta.created_with:
         out.append(_f("META_STRIPPED", "No author, date or software in the PDF metadata"))
+    elif not meta.created_date and not meta.modified_date:
+        # info only: 50/418 corpus letters (scanner apps, Oracle/HTML-to-PDF HR systems) have no dates
+        out.append(_f("META_NO_DATE", "The PDF has no creation or modification date"
+                      + (f" (made with '{meta.created_with}')" if meta.created_with else "")
+                      + ", so its age and edit history cannot be checked."))
+    if getattr(meta, "marker", None):
+        out.append(_f("META_SPECIMEN_MARKER", f"The PDF's own title/subject/keywords contain "
+                      f"'{meta.marker}' - ask for the original issued letter."))
     if getattr(meta, "virtual_printer", None):
         out.append(_f("REPRINTED_COPY", f"Produced by '{meta.virtual_printer}' - request the original file"))
     if raw.tamper_artifacts:

@@ -6,10 +6,35 @@
 > production's), `requirements.txt`, `Dockerfile`, `.env` copy. Imports nothing from
 > `production/`. See [../CLAUDE.md](../CLAUDE.md) for the repo-wide index/constraints.
 
-## Current status (2026-09-29)
+## Current status (2026-11-30)
 
-**Deployed and working.** Render service, Root Directory `native`, Docker environment,
-Supabase persistence. Everything is committed and pushed (latest `537a3d4` — flag de-noise on top of `982f450`).
+**Deployed and working** on Render (Root Directory `native`, Docker, Supabase) since
+2026-11-23 on **Sonnet 5.5** with all three switches ON (see table). Plain-language
+guide for HR/new teammates: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+
+| Render env | Live value | What it turns on |
+|---|---|---|
+| `CLAUDE_MODEL` / `NATIVE_MODEL` | `claude-sonnet-5-5` | model (rollback: `claude-sonnet-4-6`) |
+| `FINDINGS_V2` | `1` | Stage A: [app/findings.py](app/findings.py) — one closed table of finding codes decides label/action/flags/summary; LLM codes cap at yellow; v2 prompt |
+| `SALARY_V2` | `on` | Stage B: [app/salary.py](app/salary.py) — model only transcribes salary rows, code does all the arithmetic (checks C1–C7). `shadow` = notes only |
+| `STAGE_C` | `1` | Stage C: page labels, employment-type enum + evidence, embedded e-sign check ([app/esign.py](app/esign.py)), stricter online check |
+
+All three default OFF in `app/config.py`; B and C need A. **Rollback = set
+`FINDINGS_V2=0` in Render** (back to the pre-Nov-23 gates/penalties path, which is kept
+in the code for this reason). `/health` shows the live model + switches. Running
+locally from `native/` reads `native/.env`; set the three switches there or in the shell.
+
+**2026-11-23 → 11-30 history:** `47aaf9f` A, `b43b25e` B, `ab6c095` C, `ac8912d`
+Sonnet 5.5 + speed/cost (parallel site check, same-day result cache, 1.0x page render,
+`[NATIVE COST]` timing log), `1f4839b` /analyze 500 fix, `0d2357f` back to the old
+report layout, `418e305` "Next step" line removed. 2026-11-30 cleanup: dev/test files
+excluded from the Docker image, unused apt packages (libgl1/libglib) dropped (image
+build + in-container test verified), dead model fields removed, stale
+`PIPELINE_FACTS.md` deleted.
+
+**Open:** F7 false DATES_INCONSISTENT (e-sign before effective date is normal);
+Compass official domain not found by name (Wikidata says "Compass Group"); end-to-end
+time per letter on Sonnet 5.5 not measured yet (read `[NATIVE COST]` lines in Render logs).
 
 **2026-09-29 — detection hardening (`982f450`, pushed WITHOUT a paid test run).** Goal:
 catch fakes on several independent signals instead of relying on the single composite
@@ -18,7 +43,8 @@ gate. The Ajay letter is a **user-confirmed FAKE** — Gate 3c stays; an outside
 - `app/rules.py`: Claude pillar scores clamped to 0..max; hard-gate flag titled by the
   gate that fired (red when SUSPICIOUS) instead of always "Visual Analysis Incomplete";
   "Score Capped" flag when the fraud clamp lowers the number; "Re-printed Copy" flag.
-  **Mirrored byte-identical to `../production/app/rules.py`.**
+  (Was mirrored to production then; since Stage A it differs — only weights/thresholds
+  in `config.py` must stay identical.)
 - `app/pdf_reader.py` + `app/models.py`: PDF `title` + `virtual_printer` (Microsoft Print
   To PDF etc.). Fires on 24/422 corpus letters — yellow flag only, never changes verdict.
 - `native_scorer.py`: free-mail `company_domain` dropped (gmail used to earn +4 DNS and
@@ -76,8 +102,13 @@ production's, kept byte-identical in the parts that must not drift
   live project. Kept for reference/re-provisioning only.
 - `test_core.py` — free offline regression check (parser, clamp, gate titles, Ajay
   metadata/composite). `../.venv/Scripts/python.exe test_core.py` from `native/`.
-- `run_native.py` — CLI runner, prints verdict/pillars + per-letter ₹ cost. Local testing
-  only, not used by the deployed service.
+- `run_native.py` — CLI runner, prints verdict/pillars + per-letter ₹ cost; redacted JSON
+  dumps, `--replay` (no API calls), OCR cache. Local testing only.
+- `run_fixtures.py` + `fixtures/` — graded expectations F1–F7 against run dumps (letter
+  PDFs live outside the repo in `Downloads/offerverify-fixtures`).
+- `docs/HOW_IT_WORKS.md` — plain-language guide for HR / new teammates.
+- Dev/test files, `fixtures/`, `docs/`, `supabase_schema.sql` and all `*.md` are excluded
+  from the Docker image (`.dockerignore`) — the image holds only the server code.
 - `app/` — independent copy of production's shared library (see
   [../production/CLAUDE.md](../production/CLAUDE.md) §8 for what each file does), minus
   `inbox.py`/`batch_processor.py` (deleted — native never had an inbox/batch flow) and
@@ -141,18 +172,25 @@ simpler and avoids that SDK quirk regardless.
   a full local `docker build` + `docker run -e PORT=8080` round trip, including a real
   Supabase-backed `/analyze` call inside the container.
 - Env vars are set directly in Render's dashboard (not in the repo): `ANTHROPIC_API_KEY`,
-  `CLAUDE_MODEL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
-- **Run locally:** `./.venv/Scripts/python.exe native/main_native.py` → localhost:8004.
+  `CLAUDE_MODEL`, `NATIVE_MODEL`, `FINDINGS_V2`, `SALARY_V2`, `STAGE_C`, `SUPABASE_URL`,
+  `SUPABASE_SERVICE_ROLE_KEY`. Pushing to `main` auto-deploys in ~60 s.
+- No apt packages needed: PyMuPDF/pdfplumber wheels are self-contained (libgl1/libglib
+  removed 2026-11-30, verified with a full build + in-container test run).
+- **Run locally:** `cd native` then `..\.venv\Scripts\python.exe main_native.py` →
+  localhost:8004 (reads `native/.env`). Free check before every push:
+  `..\.venv\Scripts\python.exe test_core.py`.
 
 ## Commit state
 
-All work committed and pushed (latest `982f450`). The user controls commit/push points —
+Live = `418e305` on `main`. The user controls commit/push points —
 **do not commit or push without being told**.
 
 ## What's LEFT for native specifically
 
-1. **Verify `982f450` on real letters** (2–3 paid: Ajay + 1–2 genuine) — never test-run.
-2. **Known open weaknesses (deliberately deferred, fix only when a real letter hits them):**
+1. See **Open** under Current status (F7 dates, Compass domain, timing). The list below
+   predates the switches: with `STAGE_C` on, the DNS-guess/Wikipedia and inferred
+   employment_type items are fixed; with `SALARY_V2=on`, salary math is checked in code.
+2. **Known open weaknesses (pre-Nov-23 list) (deliberately deferred, fix only when a real letter hits them):**
    - Gates 3b/3c only fire when verdict isn't already SUSPICIOUS, and the composite scan
      warning is hidden → a low-scoring composite fake shows no composite flag.
    - A no-text-layer composite whose OCR returns empty gets a 422 instead of SUSPICIOUS

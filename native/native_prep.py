@@ -26,6 +26,7 @@ PLACEHOLDER_EXCLUSIONS = [re.compile(p, re.IGNORECASE) for p in [
     r'i,\s*_{2,}',
     r'xxxx\d{4}',
     r'place[\s:]*$',
+    r'^(signature|date|name|place)\b[^_]{0,20}_{3,}$',   # acceptance blanks: "Signature: ____"
 ]]
 
 

@@ -273,6 +273,11 @@ def _extract_metadata(file_bytes: bytes, result: RawPDFData, as_of: Optional[dat
         meta.author = raw.get("author") or None
         meta.created_with = raw.get("creator") or raw.get("producer") or None
         meta.title = (raw.get("title") or "").strip() or None
+        # Not-a-real-document words in the file's own properties. "template" is NOT one:
+        # genuine HR letters often keep a Word template title (2/418 corpus letters).
+        _props = " ".join(raw.get(k) or "" for k in ("title", "subject", "keywords"))
+        _m = re.search(r"\b(specimen|sample|dummy|void|not\s+(?:a\s+)?(?:real|valid))\b", _props, re.I)
+        meta.marker = _m.group(0) if _m else None
 
         # Virtual PDF printers — check creator AND producer (Word may be the creator
         # while the printer is the producer).

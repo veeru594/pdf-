@@ -5,13 +5,6 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-# Install system dependencies (libgl1-mesa-glx was renamed to libgl1 in newer
-# Debian bases — python:3.11-slim moved to trixie, which dropped the old name)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 \
-    libglib2.0-0 \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
-
 # Set work directory
 WORKDIR /app
 
