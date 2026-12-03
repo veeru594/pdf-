@@ -218,18 +218,18 @@ def _online_reasoning(dns: DnsResult, company_online: CompanyOnlineResult,
     """
     parts = []
     if dns.dns_valid:
-        parts.append("domain resolves (+4)")
+        parts.append("The letter's web address exists")
     elif dns.domain:
-        parts.append(f"domain '{dns.domain}' does not resolve")
+        parts.append(f"The letter's web address ({dns.domain}) could not be found")
     else:
-        parts.append("no domain to verify")
+        parts.append("The letter gives no company web address")
 
     if company_online.found:
-        parts.append(f"online presence confirmed (+7) — {company_online.note}")
+        parts.append(f"The company was found online ({company_online.note})")
     else:
-        parts.append(f"no online presence — {company_online.note}")
+        parts.append("We couldn't confirm the company online. Small companies are often missing")
 
-    return f"{score}/{max_score}: " + "; ".join(parts) + "."
+    return ". ".join(parts) + "."
 
 
 # ── MAIN SCORING FUNCTION ────────────────────────────────────────

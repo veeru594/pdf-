@@ -78,7 +78,7 @@ The AI never decides the verdict. It cannot raise a red flag on its own. The one
 | Detail | How it is checked |
 |---|---|
 | Company name, address, CIN/GST, website/email domain | A free-mail domain (gmail, yahoo …) is never accepted as the company's domain. If the AI finds no domain, the checker uses a domain printed in the letter (e.g. in a policy link) whose name matches the company's first word. |
-| Candidate name | Re-read by a fixed rule from the letter text, in every place it appears (see "Name mismatch" in section 4). |
+| Candidate name | Re-read by a fixed rule from the letter text, in every place it appears (see "Two different names" in section 4). |
 | Role, department, reporting manager, work location | Taken as printed. Shown in the report. |
 | HR signatory name and designation | Taken as printed. Used for the HR pillar and the completeness check. |
 | Offer date | Must be the letter's **own** issue date (its "Date:" line), never the joining or effective date. If the letter prints no issue date, it is left empty. *This is an instruction to the AI; no rule can verify it, because the joining date is also printed in the letter.* |
@@ -93,7 +93,7 @@ The AI never decides the verdict. It cannot raise a red flag on its own. The one
 The score is out of 100. Eight pillars are worth 11 points each and one (Grammar & Terms) is worth 12. Some rules apply to every pillar:
 
 - **The AI's score is clamped.** It can never go below 0 or above the pillar's maximum.
-- **An unjudged pillar gets half marks.** If a pillar could not be judged (the AI's reply was unreadable, or the online check hit only network errors), it gets half marks (5.5). A yellow flag "Visual analysis incomplete" then appears. *Known wording quirk: that flag uses the same title even when the online pillar is the one that couldn't run.*
+- **An unjudged pillar gets half marks.** If a pillar could not be judged (the AI's reply was unreadable, or the online check hit only network errors), it gets half marks (5.5). A yellow flag "Some visual checks didn't run" then appears. *Known wording quirk: that flag uses the same title even when the online pillar is the one that couldn't run.*
 - **The score is background, not the decision.** The verdict comes from the flags (section 5).
 
 ### 3.1 Image Tampering (11 points), scored by the AI
@@ -188,13 +188,14 @@ The checker tries three ways, in order, and stops at the first that succeeds:
 |---|---|---|
 | **1. The letter's website** | The site answers, shows at least 2,000 characters of real text, **and that text names this company** (the short name is enough when it is also the domain, e.g. infinx.com for "Infinx Technology Solutions") | A tiny holding page (e.g. a 1 KB page); a parent group's global site that never names this subsidiary |
 | **2. Wikipedia** | An article whose title matches the company name exactly (ignoring "Pvt", "Ltd", "India" etc.), or the company's short name with a matching official website (VFS Global, vfsglobal.com, for "VFS Global Services Private Limited") | A partial or similar title |
+| **Wikidata** | A known company whose official website is the letter's own web address, or carries this company's name | A company with a different name and website |
 | **3. A web search (DuckDuckGo)** | The company's full name appears in the results, with at least two results | *This is the weakest of the three: it shows the name exists online, not that the letter is genuine.* |
 
 - **Guessed domains don't count.** The checker also tries guessed domains (company name + ".com", ".in" …). If one exists, it is recorded in the note but **never** counted: a guessed domain proves nothing about this company.
 - **Total:** at most 4 + 7 = 11.
 - **If every lookup fails because of network errors,** the pillar gets half marks (5.5) and is marked unverified. That is not counted as "not found", and no "domain does not exist" flag is raised.
 - **A domain that does not exist** costs the 4 points above. On top of that, if the letter's own email address uses it, a **red** flag is raised (section 4), because no real company sends mail from a domain that does not exist. If it only appears as a website, or next to a correctly spelled version, it is a **yellow** flag (a likely typo).
-- **If the company is genuinely not found,** an *info* note "No verifiable online presence" is shown. It never affects the verdict on its own.
+- **If the company is genuinely not found,** an *info* note "Company not found online" is shown. It never affects the verdict on its own.
 
 **Why the letter's own website is never trusted alone:** a fraudster can register a look-alike domain (e.g. `examplegroup-careers.com`) and put up a page. That is why:
 - the website must actually name the company to earn points; and
@@ -212,8 +213,8 @@ The checker tries three ways, in order, and stops at the first that succeeds:
 
 | Result | Colour |
 |---|---|
-| Domain differs from the official one | yellow "Letter's domain is not the company's official domain" |
-| Phone or PIN code not on the official site | yellow "Letter's contact details not on the official site" |
+| Domain differs from the official one | yellow "Not the company's official web address" |
+| Phone or PIN code not on the official site | yellow "Contact details not on the company's site" |
 | Phone/PIN code found | info "Letter's contact details match the official site" |
 | Official site couldn't be loaded | info "Official site could not be fetched" (never treated as a negative) |
 
@@ -233,7 +234,7 @@ The letter's phone number and address are compared on our own server; they are n
 | **Yellow** | A person must check this before acting | Any yellow (and no red) → **MANUAL REVIEW** |
 | **Info** | Useful to know; not a problem by itself | None |
 
-**Red is reserved for hard evidence found by rules.** The AI can never raise a red flag, with one exception: "Candidate asked to pay or share bank details" turns red only when the AI quotes a sentence of at least 20 characters that really appears in the letter. Otherwise it stays yellow.
+**Red is reserved for hard evidence found by rules.** The AI can never raise a red flag, with one exception: "Asks for money or bank details" turns red only when the AI quotes a sentence of at least 20 characters that really appears in the letter. Otherwise it stays yellow.
 
 **Each flag appears at most once,** and flags show real values (dates, days, amounts, names). If the AI reports something a fixed rule already owns (e.g. letter age), the rule's version wins and the AI's copy is dropped.
 
@@ -241,14 +242,14 @@ The letter's phone number and address are compared on our own server; they are n
 
 | Flag | Triggered when | Example | Why it matters | Raised by |
 |---|---|---|---|---|
-| Composite forgery detected | A page has no text layer, a full-page background image, at least one small pasted image (signature or stamp), heavy vector drawing, and no fonts | "page 1: composited document – overlaid text + 2 pasted images on a background letterhead" | Genuine letters are never built this way; text is drawn over a blank letterhead | Rules |
-| Edit-laundering detected | An online PDF editor was used **and** a date sits alone on a line in the body | "iLovePDF footprint together with page 1: floating date 'April 2026.'" | Content was changed and re-saved, which also wipes the original details | Rules |
-| Fraud language in letter | A phrase from a fixed scam list appears, e.g. "processing fee", "security deposit", "do not contact HR", "valid for 24 hours" | "registration fee, kindly deposit" | Genuine employers don't charge fees or forbid you from checking | Rules |
-| Unfilled template placeholders | Blanks like "[Candidate Name]" or "[Salary]" are still in the text | "[candidate name], [date]" | Typical of mass-produced fake letters | Rules |
+| Page built from pasted layers | A page has no text layer, a full-page background image, at least one small pasted image (signature or stamp), heavy vector drawing, and no fonts | "page 1: composited document – overlaid text + 2 pasted images on a background letterhead" | Genuine letters are never built this way; text is drawn over a blank letterhead | Rules |
+| Signs of editing, then re-saved online | An online PDF editor was used **and** a date sits alone on a line in the body | "iLovePDF footprint together with page 1: floating date 'April 2026.'" | Content was changed and re-saved, which also wipes the original details | Rules |
+| Wording common in job scams | A phrase from a fixed scam list appears, e.g. "processing fee", "security deposit", "do not contact HR", "valid for 24 hours" | "registration fee, kindly deposit" | Genuine employers don't charge fees or forbid you from checking | Rules |
+| Blanks never filled in | Blanks like "[Candidate Name]" or "[Salary]" are still in the text | "[candidate name], [date]" | Typical of mass-produced fake letters | Rules |
 | Joining date long before offer date | The joining date is more than 90 days before the letter's date. Up to 90 days is only a **yellow** flag, because HR often issues the letter after the person has joined | "Joining date is 366 day(s) before the letter's date." | Suggests a changed date or a reused letter | Rules |
-| Offer dated in the future | The offer date is after today | "Offer dated 20 days after 2026-11-23" | Impossible | Rules |
-| Signed content altered after signing | An embedded digital signature's fingerprint no longer matches the file | "content changed after signing" | Proof the signed document was changed | Rules |
-| Company domain in the letter does not exist | The letter's **own email address** uses a domain that does not exist on the internet, **and** the letter does not also print a near-identical, correctly spelled domain (that case is treated as a typo and stays yellow) | "The letter's own email address uses examplejobs.in, and that domain does not exist" | A real company's email domain always exists; nobody could ever have received mail at that address | Rules |
+| Letter is dated in the future | The offer date is after today | "Offer dated 20 days after 2026-11-23" | Impossible | Rules |
+| Changed after it was digitally signed | An embedded digital signature's fingerprint no longer matches the file | "content changed after signing" | Proof the signed document was changed | Rules |
+| Email address doesn't exist | The letter's **own email address** uses a domain that does not exist on the internet, **and** the letter does not also print a near-identical, correctly spelled domain (that case is treated as a typo and stays yellow) | "The letter's own email address uses examplejobs.in, and that domain does not exist" | A real company's email domain always exists; nobody could ever have received mail at that address | Rules |
 | Candidate asked to pay or share bank details (quoted) | The AI quotes a real sentence asking for money or bank/OTP details | "'please deposit Rs 5,000 as a refundable security amount'" | The classic offer-letter scam | AI + rule check of the quote |
 
 ### Yellow flags
@@ -256,35 +257,35 @@ The letter's phone number and address are compared on our own server; they are n
 | Flag | Triggered when | Example | Why it matters | Raised by |
 |---|---|---|---|---|
 | Offer age: N days | More than 180 days since the offer date (or the joining date, if no offer date is printed) | "Offer age: 245 days, counted from the joining date 2026-03-23" | Old letters are sometimes reused or altered | Rules |
-| Fixed-term contract has ended | The contract end date is before today | "Contract end date 2025-12-31 is before 2026-11-23" | The job in the letter is over | Rules |
-| Name mismatch | Two places in the letter name the candidate with **no name in common**. The places compared are the address block, "Dear …", the declaration ("I, … hereby accept"), an "Employee Name:" field, and an e-sign line. HR, manager and company names are ignored. | 'The address block names "A KUMARI", but the greeting names "B SHARMA"' | A copy-paste error or an edited letter | Rules (if the AI notices it on its own, it's only an info note) |
+| The contract has already ended | The contract end date is before today | "Contract end date 2025-12-31 is before 2026-11-23" | The job in the letter is over | Rules |
+| Two different names | Two places in the letter name the candidate with **no name in common**. The places compared are the address block, "Dear …", the declaration ("I, … hereby accept"), an "Employee Name:" field, and an e-sign line. HR, manager and company names are ignored. | 'The address block names "A KUMARI", but the greeting names "B SHARMA"' | A copy-paste error or an edited letter | Rules (if the AI notices it on its own, it's only an info note) |
 | Scanned copy – lower confidence | The file has no real text layer | "Phone-photo scan (scanner app) – text was read by OCR" | Tampering checks are weaker on images | Rules |
 | Amount read from handwriting/photo – verify against the image | An amount is handwritten, or comes from a phone photo | "1 amount(s) read from handwriting or a phone photo" | Handwriting is easy to misread | Rules |
 | Salary checks (one flag per failed check) | A salary sum doesn't work out (section 6) | "monthly gross – deductions = 32,000, printed net 33,000" | The figures contradict each other | Rules |
 | Re-printed copy, not the original | Made by a "print to PDF" program | "Produced by 'Microsoft: Print To PDF'" | A copy hides the original's details | Rules |
-| Possible edit artifact | A date sits alone on a line in the middle of the page | "page 1: floating date '23 March 2026'" | A common trace of an edited date | Rules |
-| Processed with an online PDF editor | Made or changed with iLovePDF, Smallpdf, PDF24, PDFescape, PDFsam or Sejda | "PDF processed with Smallpdf" | Worth asking for the original | Rules |
-| Made with a design/editing tool | Made with Canva, Photoshop, GIMP, Illustrator, CorelDraw, Inkscape, Affinity, Foxit editor or WPS | "Created/edited with 'Canva'" | HR systems don't make letters in design tools | Rules |
-| PDF creation date in the future | The file's creation date is after today | "creation date 2027-01-10 is in the future" | The clock or the file was altered | Rules |
-| PDF properties say it is not a real document | The file's own title, subject or keywords contain "specimen", "sample", "dummy", "void", "not valid" or "not a real …". ("Template" is **not** on the list: genuine HR letters often keep a Word template title.) | "The PDF's own title/subject/keywords contain 'SPECIMEN'" | It was saved as a sample, not issued to a candidate; ask for the original letter | Rules |
-| Company domain does not resolve | The letter's domain doesn't exist, but only as a website mention, or next to a correctly spelled version (a likely typo, e.g. "comapnies" beside "companies"). If the letter's own email uses the dead domain, the red flag above is raised instead. A network error or DNS timeout raises **no** domain flag. | "examplejobs.in – domain does not exist (NXDOMAIN)" | The website or contact may be wrong; check it | Rules |
+| A date may have been edited | A date sits alone on a line in the middle of the page | "page 1: floating date '23 March 2026'" | A common trace of an edited date | Rules |
+| Went through an online PDF editor | Made or changed with iLovePDF, Smallpdf, PDF24, PDFescape, PDFsam or Sejda | "PDF processed with Smallpdf" | Worth asking for the original | Rules |
+| Made with design software | Made with Canva, Photoshop, GIMP, Illustrator, CorelDraw, Inkscape, Affinity, Foxit editor or WPS | "Created/edited with 'Canva'" | HR systems don't make letters in design tools | Rules |
+| File date is in the future | The file's creation date is after today | "creation date 2027-01-10 is in the future" | The clock or the file was altered | Rules |
+| File says it is a sample | The file's own title, subject or keywords contain "specimen", "sample", "dummy", "void", "not valid" or "not a real …". ("Template" is **not** on the list: genuine HR letters often keep a Word template title.) | "The PDF's own title/subject/keywords contain 'SPECIMEN'" | It was saved as a sample, not issued to a candidate; ask for the original letter | Rules |
+| Web address not found | The letter's domain doesn't exist, but only as a website mention, or next to a correctly spelled version (a likely typo, e.g. "comapnies" beside "companies"). If the letter's own email uses the dead domain, the red flag above is raised instead. A network error or DNS timeout raises **no** domain flag. | "examplejobs.in – domain does not exist (NXDOMAIN)" | The website or contact may be wrong; check it | Rules |
 | Letter's domain is not the official domain | Cross-check (section 3.9) | "Letter uses example-careers.com; official site is example.com" | Look-alike domains are a common scam | Rules |
-| Letter's contact details not on the official site | Cross-check (section 3.9) | "Not found on example.com: phone number" | Use the official contact instead | Rules |
-| PDF changed after it was signed | Bytes were added after the last digital signature | "Bytes were added after the last signature" | Something changed after signing | Rules |
-| Employment type contradicts the letter's terms | Read as Permanent, but a contract end date is printed | "Read as Permanent, but a contract end date 2026-12-31 is stated" | The terms don't match the type | Rules |
-| Key fields missing | Fewer than 60% of 10 key items are present: company name, address, candidate, role, HR designation, offer date, joining date, salary, logo, signature | "Document only 50% complete – missing: joining date, salary" | Real letters carry these | Rules |
+| Contact details not on the company's site | Cross-check (section 3.9) | "Not found on example.com: phone number" | Use the official contact instead | Rules |
+| Added to after it was digitally signed | Bytes were added after the last digital signature | "Bytes were added after the last signature" | Something changed after signing | Rules |
+| Job type doesn't match the terms | Read as Permanent, but a contract end date is printed | "Read as Permanent, but a contract end date 2026-12-31 is stated" | The terms don't match the type | Rules |
+| Important details missing | Fewer than 60% of 10 key items are present: company name, address, candidate, role, HR designation, offer date, joining date, salary, logo, signature | "Document only 50% complete – missing: joining date, salary" | Real letters carry these | Rules |
 | No company signatory found | The letter gives no HR name or designation and has no digital signature | "The letter names nobody who signed it for the company" | A genuine offer is issued by someone | Rules |
 | Score below 80 | The pillar total is between 51 and 79 | "Pillar total 72/100" | Only a letter scoring 80 or more can be LEGITIMATE | Rules |
 | Score below 51 | The pillar total is under 51 | "Pillar total 46/100" | Many quality signals are weak at once | Rules |
-| Visual analysis incomplete | A pillar couldn't be judged (see section 3) | "Could not run: some checks" | Part of the letter wasn't assessed | Rules |
-| AI scoring failed | The AI's reply couldn't be read, the AI declined, or the reply was cut off | "AI scoring incomplete: the model declined …" | The scores are fallbacks | Rules |
-| Document processing issue | Part of the file couldn't be processed, or blank-looking text such as "______" was found in the letter. Formatting is ignored: acceptance lines like "Signature: ______ Date: ______", e-mail "Forwarded message" headers, separator lines and dash leaders in salary tables ("Gratuity-----(C)"). Real template text such as "[CANDIDATE NAME]", "&lt;DISPLAY_NAME&gt;", "{{date}}" or "RRRRRR" is always counted. | "Placeholder scan: 1 pattern type(s) found across 1 page(s)" | Re-upload a clean copy, or check the blank is meant to be there | Rules |
-| Salary figure implausible | A figure can't be right for its period | "Annual CTC stated as Rs 12,000 – a monthly-sized amount" | Likely a typo or a misread | AI |
-| Signs of edited text | One filled-in field looks different from the others | "Joining date in a different font from the other filled-in fields" | A single field may have been changed | AI |
+| Some visual checks didn't run | A pillar couldn't be judged (see section 3) | "Could not run: some checks" | Part of the letter wasn't assessed | Rules |
+| The check didn't finish | The AI's reply couldn't be read, the AI declined, or the reply was cut off | "AI scoring incomplete: the model declined …" | The scores are fallbacks | Rules |
+| Part of the file couldn't be read | Part of the file couldn't be processed, or blank-looking text such as "______" was found in the letter. Formatting is ignored: acceptance lines like "Signature: ______ Date: ______", e-mail "Forwarded message" headers, separator lines and dash leaders in salary tables ("Gratuity-----(C)"). Real template text such as "[CANDIDATE NAME]", "&lt;DISPLAY_NAME&gt;", "{{date}}" or "RRRRRR" is always counted. | "Placeholder scan: 1 pattern type(s) found across 1 page(s)" | Re-upload a clean copy, or check the blank is meant to be there | Rules |
+| Salary looks wrong | A figure can't be right for its period | "Annual CTC stated as Rs 12,000 – a monthly-sized amount" | Likely a typo or a misread | AI |
+| Text may have been edited | One filled-in field looks different from the others | "Joining date in a different font from the other filled-in fields" | A single field may have been changed | AI |
 | Signature or stamp looks pasted | Hard edges, a box behind it, a resolution mismatch | "Stamp has a white box behind it" | It may have been added later | AI |
-| Issuing company inconsistent | The letterhead, stamp, sign-off or email name different companies | "Stamp names a different company" | Who is the real employer? | AI |
-| Suspicious contact details | HR uses free mail, or a look-alike of the company domain | "HR email is on gmail.com" | Impersonation risk | AI |
-| Dates contradict each other | Dates inside the letter disagree. Signing before the joining date is **normal** and is not flagged. | "Annexure says joining 1 May, body says 15 May" | One of them is wrong | AI |
+| More than one company named | The letterhead, stamp, sign-off or email name different companies | "Stamp names a different company" | Who is the real employer? | AI |
+| Contact details look suspicious | HR uses free mail, or a look-alike of the company domain | "HR email is on gmail.com" | Impersonation risk | AI |
+| Dates don't match | Dates inside the letter disagree. Signing before the joining date is **normal** and is not flagged. | "Annexure says joining 1 May, body says 15 May" | One of them is wrong | AI |
 | Candidate asked to pay or share bank details (not quoted) | As the red version, but without a verifiable quote | "Letter mentions a refundable deposit" | Check the wording yourself | AI |
 
 ### Info rows (shown, never change the verdict)
@@ -292,17 +293,17 @@ The letter's phone number and address are compared on our own server; they are n
 | Info row | When | Example |
 |---|---|---|
 | Salary checks: N of M passed | The salary arithmetic could be checked | "Salary checks: 7 of 7 passed" (a detail line appears only if a check failed or wasn't confirmed) |
-| Embedded digital signature intact | A real digital signature covers the whole file and matches it | "Signed by '…'; covers the whole file; content unchanged since signing; self-issued certificate" |
+| Digital signature is intact | A real digital signature covers the whole file and matches it | "Signed by '…'; covers the whole file; content unchanged since signing; self-issued certificate" |
 | E-sign shown as image only – not verifiable | The page shows an e-sign box, but nothing is embedded in the file | "Digital-signature box on page 4; no signature embedded" |
 | Letter's contact details match the official site | Cross-check found the phone or PIN code | "Found on example.com: phone number, address PIN code" |
 | Official site could not be fetched | Cross-check couldn't load the site | — |
-| No verifiable online presence | The company wasn't found online and its domain doesn't exist | "No online presence for 'Example Traders' – tried: Wikipedia, DuckDuckGo" |
-| PDF created after joining date | The file was created after the joining date. Info only: about 2 in 3 saved letters with readable dates do this | "PDF created 2026-04-06, 14 days after the joining date" |
+| Company not found online | The company wasn't found online and its domain doesn't exist | "No online presence for 'Example Traders' – tried: Wikipedia, DuckDuckGo" |
+| File made after the joining date | The file was created after the joining date. Info only: about 2 in 3 saved letters with readable dates do this | "PDF created 2026-04-06, 14 days after the joining date" |
 | PDF is older than the offer date | The PDF is dated more than 30 days before the offer. Info only, because HR software that fills an old template does this | "PDF dated 2026-01-06, 311 days before the offer date" |
-| PDF modified after creation | Modified more than a day after created; usually an old template re-saved | "Modified 488 days after creation" |
-| PDF metadata stripped | No author, date or program in the file details | — |
-| No creation date in the PDF | The file has an author or program but no creation or modification date, so its age and edit history can't be checked. An info row only: about 1 in 8 genuine letters (CamScanner and other scanner apps, Oracle and HTML-to-PDF HR systems) have no dates. | "The PDF has no creation or modification date (made with 'intsig.com pdf producer')" |
-| Very short joining gap | Joining 0–2 days after the offer | "Only 1 day(s) gap" |
+| File changed after it was made | Modified more than a day after created; usually an old template re-saved | "Modified 488 days after creation" |
+| File details are missing | No author, date or program in the file details | — |
+| File has no date | The file has an author or program but no creation or modification date, so its age and edit history can't be checked. An info row only: about 1 in 8 genuine letters (CamScanner and other scanner apps, Oracle and HTML-to-PDF HR systems) have no dates. | "The PDF has no creation or modification date (made with 'intsig.com pdf producer')" |
+| Joining very soon after the offer | Joining 0–2 days after the offer | "Only 1 day(s) gap" |
 | No mail server on domain | The domain has no email server of its own | — |
 | Employment type not stated in the letter | The AI's choice had no real quote behind it | "Model said 'Permanent' but its evidence is not in the letter text" |
 | Salary amount could not be read / Transcribed amount not found in PDF text | An amount couldn't be parsed, or the AI mis-copied it | — |
@@ -341,7 +342,7 @@ Nothing else decides the label. The score counts only through the "Score below 8
 - **Result: LEGITIMATE, APPROVE, 88/100.**
 
 **B. Scam letter.** The text contains "kindly deposit Rs 4,500 as a refundable security amount".
-- Red flag "Fraud language in letter" (the rules found "kindly deposit" and "refundable deposit").
+- Red flag "Wording common in job scams" (the rules found "kindly deposit" and "refundable deposit").
 - The AI also reports "Candidate asked to pay" with the exact sentence. The quote is found in the letter, so that flag is red too.
 - Pillars add up to 71, shown as **50**.
 - **Result: SUSPICIOUS, REJECT, 50/100.**
@@ -523,8 +524,8 @@ These four letters were run through the current checks during testing. Names, ph
   - Signature: the embedded signature covers the whole file and is unchanged; the certificate is self-issued.
 - **Flags:**
   - yellow "Offer age: 567 days" (counted from the joining date);
-  - yellow "Fixed-term contract has ended";
-  - info "Embedded digital signature intact"; info "PDF modified after creation" (an old template, not penalised).
+  - yellow "The contract has already ended";
+  - info "Digital signature is intact"; info "File changed after it was made" (an old template, not penalised).
 - **Verdict: MANUAL REVIEW, 79/100.** The letter is probably genuine, but the job it describes is over. Ask whether the contract was extended.
 
 ### Example 3: addressee and greeting names differ
@@ -535,8 +536,8 @@ These four letters were run through the current checks during testing. Names, ph
   - Name check: the address block and the greeting share no name, so it fires.
   - Dates: age counted from the joining date (245 days). The PDF was created 14 days after the joining date.
 - **Flags:**
-  - yellow "Name mismatch": 'The address block names "…", but the greeting names "…"';
-  - info "PDF created after joining date";
+  - yellow "Two different names": 'The address block names "…", but the greeting names "…"';
+  - info "File made after the joining date";
   - yellow "Offer age: 245 days".
 - **Verdict: MANUAL REVIEW, 79/100.** The text matched another letter from the same company almost word for word. It looks built by editing that letter: either an HR copy-paste error or a forgery. Both need a call to HR.
 
@@ -554,9 +555,9 @@ These four letters were run through the current checks during testing. Names, ph
 - **Flags:**
   - yellow "Scanned copy – lower confidence (phone-photo scan)";
   - yellow "Amount read from handwriting/photo – verify against the image";
-  - yellow "Salary figure implausible" (an annual CTC of about 12,000 is a monthly-sized amount);
+  - yellow "Salary looks wrong" (an annual CTC of about 12,000 is a monthly-sized amount);
   - yellow "Offer age: 235 days";
-  - info "No verifiable online presence";
+  - info "Company not found online";
   - the handwritten blanks are **not** flagged as edits, because handwriting in the blanks of a printed form is normal.
 - **Verdict: MANUAL REVIEW, about 53–64/100.** Read the CTC on the original and ask HR whether it is monthly or annual.
 

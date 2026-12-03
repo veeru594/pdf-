@@ -335,8 +335,20 @@ def _stage_c(s: str) -> str:
     esign_old = "  OTHER                      anything else worth a glance — shown as a note, never affects the verdict"
     esign_new = ("  ESIGN_SHOWN                an e-signature / digital-signature box or stamp is visible (Aadhaar eSign,\n"
                  "                             DSC, \"Digitally signed by\") — the system checks whether it is really embedded\n"
+                 "  SMALL_ISSUE                a smaller thing that cost a pillar points: typo, words run together, odd or\n"
+                 "                             unclear wording, uneven spacing, alignment or font. One finding each, at most 10,\n"
+                 "                             most noticeable first. detail = “<exact words from the letter>” - <what is wrong,\n"
+                 "                             max 8 plain words>\n"
                  + esign_old)
-    for old, new in ((old_rule, new_rule), (schema_old, schema_new), (esign_old, esign_new)):
+    count_old = "Max 8; [] if the letter is clean."
+    count_new = ("Max 16; [] if the letter is clean.\n"
+                 "Every problem named in a pillar's reasoning must also be a finding. In \"detail\", copy the exact words from\n"
+                 "the letter between curly quotes “ ” so the system can mark them on the page. Never put a straight double\n"
+                 "quote inside a JSON string.")
+    plain_old = "the decisive fact only."
+    plain_new = "the decisive fact only, in plain words for HR (no terms like producer, artifact or composite)."
+    for old, new in ((old_rule, new_rule), (schema_old, schema_new), (esign_old, esign_new),
+                     (count_old, count_new), (plain_old, plain_new)):
         assert s.count(old) == 1, f"stage_c swap failed: {old[:50]!r}"
         s = s.replace(old, new)
     return s
@@ -574,7 +586,7 @@ def _findings(items) -> list:
         elif f.get("severity") in ("red", "yellow"):
             out.append(AnalysisFlag(severity=f["severity"], title=str(f.get("title") or "Finding")[:80],
                                     detail=str(f.get("detail") or "")))
-    return out[:8]
+    return out[:20]
 
 
 def _json(text: str) -> Optional[dict]:

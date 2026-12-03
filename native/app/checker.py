@@ -175,6 +175,14 @@ def _presence(
             return result
         attempted.append("Wikipedia")
 
+        # ── METHOD 2b: Wikidata official website ──
+        if settings.findings_v2 and settings.stage_c:
+            verify_attempts += 1
+            result = _try_wikidata(company_name, domain, errors)
+            if result:
+                return result
+            attempted.append("Wikidata")
+
         # ── METHOD 3: DuckDuckGo HTML ─────────────────────────────
         verify_attempts += 1
         result = _try_duckduckgo(company_name, errors)
@@ -223,9 +231,32 @@ def _presence(
 
 def _domain_is_short_name(domain: str, company_name: str) -> bool:
     """infinx.com for 'Infinx Technology Solutions': the domain is the first word(s) of the name."""
-    words = re.findall(r"[a-z0-9]+", _LEGAL.sub(" ", company_name.lower()))
     d = _brand(domain)
-    return len(d) >= 4 and any(d == "".join(words[:k]) for k in range(1, len(words) + 1))
+    # with and without legal words: quesscorp.com is "QUESS Corp", infinx.com is "Infinx Technology"
+    return len(d) >= 4 and any(d == "".join(w[:k]) for w in (_words(company_name), _words(_LEGAL.sub(" ", company_name)))
+                               for k in range(1, len(w) + 1))
+
+
+def _words(s: str) -> list:
+    return re.findall(r"[a-z0-9]+", (s or "").lower())
+
+
+_FOR_SALE = re.compile(r"\.(?:com|in|net|org|co)\b.{0,30}\bfor sale|premium domain|buy this domain|domain is parked", re.I)
+_PARKED = re.compile(r"parked|for sale|buy this domain|domain name|coming soon|under construction", re.I)
+
+
+def _blocked_own_site(r, domain: str, company_name: Optional[str]) -> bool:
+    """A live site we can't read (bot check or JavaScript-only). It counts only if the address is exactly
+    the company's name, it stays on that address, it is not parked, and the domain receives email."""
+    text = " ".join(re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", r.text).split())
+    host = re.sub(r"^https?://", "", r.url).split("/")[0].split(":")[0]
+    if (not company_name or r.status_code not in (200, 202, 307, 403, 429, 503) or len(text) > 400
+            or _PARKED.search(text) or not host.endswith(domain) or not _domain_is_short_name(domain, company_name)):
+        return False
+    try:
+        return bool(list(dns.resolver.resolve(domain, "MX")))
+    except Exception:
+        return False
 
 
 def _real_site(html: str, company_name: Optional[str], domain: str = "") -> tuple[bool, str]:
@@ -235,11 +266,16 @@ def _real_site(html: str, company_name: Optional[str], domain: str = "") -> tupl
     visible = " ".join(text.split())
     if len(visible) < 2000:
         return False, f"page too small ({len(visible)} characters of text)"
+    if _FOR_SALE.search(visible[:800]):
+        return False, "domain is for sale"
     if company_name:
         squash = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
         name = squash(_LEGAL.sub(" ", company_name))
         page = squash(visible)
-        short_ok = domain and _domain_is_short_name(domain, company_name) and _brand(domain) in page
+        first = (_words(_LEGAL.sub(" ", company_name)) or [""])[0]   # "futurz" on futurzhr.com
+        short_ok = domain and ((_domain_is_short_name(domain, company_name) and _brand(domain) in page)
+                               or (len(first) >= 5 and first not in _GENERIC_TAIL
+                                   and _brand(domain).startswith(first) and first in page))
         if name and name not in page and not short_ok:
             return False, "site does not name this company (parent/group site?)"
     return True, ""
@@ -268,6 +304,9 @@ def _try_direct_website(domain: str, errors: list, company_name: Optional[str] =
                 url, headers=HEADERS, timeout=8, allow_redirects=True, verify=True
             )
             reached = True
+            if settings.findings_v2 and settings.stage_c and _blocked_own_site(r, bare, company_name):
+                return CompanyOnlineResult(found=True, score=7, checked=True,
+                                           note=f"Live website at {bare} (it blocks automated reading)")
             # 200 + at least 1.5 KB of content = a real site, not a parking page
             if r.status_code == 200 and len(r.text) > 1500:
                 if settings.findings_v2 and settings.stage_c and not _real_site(r.text, company_name, bare)[0]:
@@ -366,6 +405,39 @@ def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineRes
             errors.append(f"Wikipedia refused the request (HTTP {r.status_code})")   # blocked is not "not found"
     except Exception:
         errors.append("Wikipedia request error")
+    return None
+
+
+def _try_wikidata(company_name: str, domain: Optional[str], errors: list) -> Optional[CompanyOnlineResult]:
+    """A known company's official website that is the letter's own domain, or carries this company's name."""
+    letter = re.sub(r"^www\.", "", (domain or "").strip().lower())
+    api = lambda **p: requests.get("https://www.wikidata.org/w/api.php", headers=_WIKI_HEADERS, timeout=6,
+                                   params={"format": "json", **p})
+    first = (_words(company_name) or [""])[0]
+    name = re.sub(r"\b(pvt|private|ltd|limited|llp)\b\.?", " ", company_name, flags=re.I)
+    searches = [" ".join(name.split())]
+    if letter and first and letter.startswith(first):           # compass-group.com -> "compass group"
+        searches.append(letter.split(".")[0].replace("-", " "))
+    try:
+        for q in dict.fromkeys(searches):
+            r = api(action="wbsearchentities", search=q, language="en", type="item", limit=5)
+            r.raise_for_status()
+            ids = [h["id"] for h in r.json().get("search", [])]
+            if not ids:
+                continue
+            r = api(action="wbgetentities", ids="|".join(ids), props="claims|labels", languages="en")
+            r.raise_for_status()
+            for e in r.json().get("entities", {}).values():
+                label = e.get("labels", {}).get("en", {}).get("value", q)
+                for claim in e.get("claims", {}).get("P856", []):
+                    url = claim["mainsnak"].get("datavalue", {}).get("value") or ""
+                    site = url.split("//")[-1].split("/")[0].lower().removeprefix("www.")
+                    own = letter and (letter == site or letter.endswith("." + site))
+                    if site and (own or (_words(label)[:1] == [first] and _domain_is_short_name(site, company_name))):
+                        return CompanyOnlineResult(found=True, score=7, checked=True,
+                                                   note=f"Wikidata: {label}, official website {site}")
+    except Exception:
+        errors.append("Wikidata request error")
     return None
 
 

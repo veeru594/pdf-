@@ -19,72 +19,73 @@ from app.models import AnalysisFlag
 # code: (severity, default title, source)   source: code | llm | both
 CODES = {
     # ── hard evidence (code only) ──
-    "COMPOSITE_FORGERY":          ("red",    "Composite forgery detected", "code"),
-    "EDIT_LAUNDERING":            ("red",    "Edit-laundering detected", "code"),
-    "FRAUD_PHRASE":               ("red",    "Fraud language in letter", "code"),
-    "UNFILLED_TEMPLATE":          ("red",    "Unfilled template placeholders", "code"),
-    "DATE_IMPOSSIBLE":            ("red",    "Joining date before offer date", "code"),
-    "OFFER_FUTURE":               ("red",    "Offer dated in the future", "code"),
+    "COMPOSITE_FORGERY":          ("red",    "Page built from pasted layers", "code"),
+    "EDIT_LAUNDERING":            ("red",    "Signs of editing, then re-saved online", "code"),
+    "FRAUD_PHRASE":               ("red",    "Wording common in job scams", "code"),
+    "UNFILLED_TEMPLATE":          ("red",    "Blanks never filled in", "code"),
+    "DATE_IMPOSSIBLE":            ("red",    "Joining date is before the letter date", "code"),
+    "OFFER_FUTURE":               ("red",    "Letter is dated in the future", "code"),
     # ── needs a human (code) ──
-    "OFFER_STALE":                ("yellow", "Offer age over 6 months", "code"),
-    "CONTRACT_ENDED":             ("yellow", "Fixed-term contract has ended", "code"),
-    "PDF_CREATED_AFTER_JOINING":  ("info",   "PDF created after joining date", "code"),
-    "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy - lower confidence", "code"),
-    "VISUAL_UNVERIFIED":          ("yellow", "Visual analysis incomplete", "code"),
-    "NO_ONLINE_PRESENCE":         ("info",   "No verifiable online presence", "code"),
-    "DESIGN_TOOL_METADATA":       ("yellow", "Made with a design/editing tool", "code"),
-    "META_FUTURE_CREATION":       ("yellow", "PDF creation date in the future", "code"),
-    "META_SPECIMEN_MARKER":       ("yellow", "PDF properties say it is not a real document", "code"),
+    "OFFER_STALE":                ("yellow", "Letter is over 6 months old", "code"),
+    "CONTRACT_ENDED":             ("yellow", "The contract has already ended", "code"),
+    "PDF_CREATED_AFTER_JOINING":  ("info",   "File made after the joining date", "code"),
+    "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy, so fewer checks", "code"),
+    "VISUAL_UNVERIFIED":          ("yellow", "Some visual checks didn't run", "code"),
+    "NO_ONLINE_PRESENCE":         ("info",   "Company not found online", "code"),
+    "DESIGN_TOOL_METADATA":       ("yellow", "Made with design software", "code"),
+    "META_FUTURE_CREATION":       ("yellow", "File date is in the future", "code"),
+    "META_SPECIMEN_MARKER":       ("yellow", "File says it is a sample", "code"),
     "REPRINTED_COPY":             ("yellow", "Re-printed copy, not the original", "code"),
-    "EDIT_ARTIFACT":              ("yellow", "Possible edit artifact", "code"),
-    "ONLINE_EDITOR":              ("yellow", "Processed with an online PDF editor", "code"),
-    "SAL_MATH_MISMATCH":          ("yellow", "Salary figures do not add up", "code"),
-    "LOW_COMPLETENESS":           ("yellow", "Key fields missing", "code"),
+    "EDIT_ARTIFACT":              ("yellow", "A date may have been edited", "code"),
+    "ONLINE_EDITOR":              ("yellow", "Went through an online PDF editor", "code"),
+    "SAL_MATH_MISMATCH":          ("yellow", "Salary doesn't add up", "code"),
+    "LOW_COMPLETENESS":           ("yellow", "Important details missing", "code"),
     "NO_SIGNATORY":               ("yellow", "No company signatory found", "code"),
-    "DOMAIN_NO_DNS":              ("yellow", "Company domain does not resolve", "code"),
-    "DOMAIN_FAKE":                ("red",    "Company domain in the letter does not exist", "code"),
-    "PROCESSING_ERROR":           ("yellow", "Document processing issue", "code"),
-    "AI_FAILED":                  ("yellow", "AI scoring failed", "code"),
+    "DOMAIN_NO_DNS":              ("yellow", "Web address not found", "code"),
+    "DOMAIN_FAKE":                ("red",    "Email address doesn't exist", "code"),
+    "PROCESSING_ERROR":           ("yellow", "Part of the file couldn't be read", "code"),
+    "AI_FAILED":                  ("yellow", "The check didn't finish", "code"),
     "SCORE_BELOW_80":             ("yellow", "Score below 80", "code"),
     "SCORE_BELOW_51":             ("yellow", "Score below 51", "code"),
     # ── needs a human (LLM may report; capped at yellow) ──
-    "NAME_MISMATCH":              ("yellow", "Name mismatch", "both"),
-    "SALARY_IMPLAUSIBLE":         ("yellow", "Salary figure implausible", "llm"),
-    "TEXT_EDIT_SIGNS":            ("yellow", "Signs of edited text", "llm"),
+    "NAME_MISMATCH":              ("yellow", "Two different names", "both"),
+    "SALARY_IMPLAUSIBLE":         ("yellow", "Salary looks wrong", "llm"),
+    "TEXT_EDIT_SIGNS":            ("yellow", "Text may have been edited", "llm"),
     "PASTED_SIGNATURE_OR_STAMP":  ("yellow", "Signature or stamp looks pasted", "llm"),
-    "ISSUER_MISMATCH":            ("yellow", "Issuing company inconsistent", "llm"),
-    "CONTACT_SUSPICIOUS":         ("yellow", "Suspicious contact details", "llm"),
-    "DATES_INCONSISTENT":         ("yellow", "Dates contradict each other", "llm"),
-    "PAYMENT_REQUESTED":          ("yellow", "Candidate asked to pay or share bank details", "llm"),  # red if quoted
+    "ISSUER_MISMATCH":            ("yellow", "More than one company named", "llm"),
+    "CONTACT_SUSPICIOUS":         ("yellow", "Contact details look suspicious", "llm"),
+    "DATES_INCONSISTENT":         ("yellow", "Dates don't match", "llm"),
+    "PAYMENT_REQUESTED":          ("yellow", "Asks for money or bank details", "llm"),  # red if quoted
     # ── salary reconciliation (Stage B, app/salary.py) ──
-    "ESIGN_DIGEST_MISMATCH":      ("red",    "Signed content altered after signing", "code"),
-    "ESIGN_CHANGED_AFTER_SIGNING": ("yellow", "PDF changed after it was signed", "code"),
-    "ESIGN_INTACT":               ("info",   "Embedded digital signature intact", "code"),
+    "ESIGN_DIGEST_MISMATCH":      ("red",    "Changed after it was digitally signed", "code"),
+    "ESIGN_CHANGED_AFTER_SIGNING": ("yellow", "Added to after it was digitally signed", "code"),
+    "ESIGN_INTACT":               ("info",   "Digital signature is intact", "code"),
     "ESIGN_IMAGE_ONLY":           ("info",   "E-sign shown as image only - not verifiable", "code"),
     "ESIGN_SHOWN":                ("info",   "E-sign box visible", "llm"),
-    "DOMAIN_NOT_OFFICIAL":        ("yellow", "Letter's domain is not the company's official domain", "code"),
-    "CONTACT_NOT_ON_SITE":        ("yellow", "Letter's contact details not on the official site", "code"),
+    "DOMAIN_NOT_OFFICIAL":        ("yellow", "Not the company's official web address", "code"),
+    "CONTACT_NOT_ON_SITE":        ("yellow", "Contact details not on the company's site", "code"),
     "CONTACT_MATCHES_SITE":       ("info",   "Letter's contact details match the official site", "code"),
     "SITE_UNREACHABLE":           ("info",   "Official site could not be fetched", "code"),
-    "EMPLOYMENT_TYPE_CONFLICT":   ("yellow", "Employment type contradicts the letter's terms", "code"),
-    "SAL_PERIOD_MISMATCH":        ("yellow", "Annual pay is not 12 x monthly", "code"),
-    "SAL_GROSS_MISMATCH":         ("yellow", "Earnings do not add up to gross", "code"),
-    "SAL_DEDUCTION_MISMATCH":     ("yellow", "Deductions do not add up to their total", "code"),
-    "SAL_NET_MISMATCH":           ("yellow", "Gross minus deductions is not the net pay", "code"),
-    "SAL_CTC_MISMATCH":           ("yellow", "Salary components do not add up to CTC", "code"),
-    "SAL_CTC_INCONSISTENT":       ("yellow", "CTC in the letter differs from the salary table", "code"),
-    "SAL_VERIFY_IMAGE":           ("yellow", "Amount read from handwriting/photo - verify against the image", "code"),
+    "EMPLOYMENT_TYPE_CONFLICT":   ("yellow", "Job type doesn't match the terms", "code"),
+    "SAL_PERIOD_MISMATCH":        ("yellow", "Yearly pay isn't 12 times the monthly pay", "code"),
+    "SAL_GROSS_MISMATCH":         ("yellow", "Earnings don't add up to the gross pay", "code"),
+    "SAL_DEDUCTION_MISMATCH":     ("yellow", "Deductions don't add up", "code"),
+    "SAL_NET_MISMATCH":           ("yellow", "Take-home pay doesn't add up", "code"),
+    "SAL_CTC_MISMATCH":           ("yellow", "Salary parts don't add up to the CTC", "code"),
+    "SAL_CTC_INCONSISTENT":       ("yellow", "Two different CTC amounts", "code"),
+    "SAL_VERIFY_IMAGE":           ("yellow", "Amount is hard to read, so compare it yourself", "code"),
     "SAL_UNPARSED":               ("info",   "Salary amount could not be read", "code"),
     "SAL_CHECKS":                 ("info",   "Salary checks", "code"),
     "SAL_MISCOPIED":              ("info",   "Transcribed amount not found in PDF text", "code"),
     # ── notes ──
-    "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
+    "META_MODIFIED_AFTER_CREATION": ("info", "File changed after it was made", "code"),
     "PDF_OLDER_THAN_OFFER":       ("info",   "PDF is older than the offer date", "code"),
-    "META_STRIPPED":              ("info",   "PDF metadata stripped", "code"),
-    "META_NO_DATE":               ("info",   "No creation date in the PDF", "code"),
-    "SHORT_JOIN_GAP":             ("info",   "Very short joining gap", "code"),
+    "META_STRIPPED":              ("info",   "File details are missing", "code"),
+    "META_NO_DATE":               ("info",   "File has no date", "code"),
+    "SHORT_JOIN_GAP":             ("info",   "Joining very soon after the offer", "code"),
     "NO_MX":                      ("info",   "No mail server on domain", "code"),
     "SCORE_CAPPED":               ("info",   "Score capped to match label", "code"),
+    "SMALL_ISSUE":                ("info",   "Small issue", "llm"),   # marked on the letter; never affects the verdict
     "OTHER":                      ("info",   "Note", "llm"),
 }
 LLM_CODES = {c for c, (_, _, src) in CODES.items() if src in ("llm", "both")}
@@ -155,7 +156,7 @@ _NAME_SOURCES = {
 _NOT_NAME = {"mr", "ms", "mrs", "miss", "shri", "smt", "sir", "madam", "candidate", "employee", "applicant",
              "team", "all", "the", "and", "hereby", "name", "date", "letter", "offer", "appointment",
              "confidential", "private", "limited", "ltd", "pvt", "india", "subject", "ref", "reference",
-             "dear", "welcome", "congratulations", "human", "resources", "resource", "manager", "hr"}
+             "dear", "mam", "maam", "signature", "events", "details", "welcome", "congratulations", "human", "resources", "resource", "manager", "hr"}
 
 
 def _tokens(s: str, exclude: set) -> frozenset:
@@ -163,24 +164,33 @@ def _tokens(s: str, exclude: set) -> frozenset:
                      if w.lower() not in _NOT_NAME and w.lower() not in exclude)
 
 
-def _addressee(text: str) -> Optional[str]:
-    """Addressee block: the line after 'To', else a name-only line in the first 15 lines
-    that is followed by an address-like line (digits or a comma)."""
-    lines = [l.strip() for l in (text or "").splitlines()]
-    for i, l in enumerate(lines[:20]):
-        if re.fullmatch(r"To[,:]?", l) and i + 1 < len(lines):
-            return lines[i + 1]
-    for i, l in enumerate(lines[:15]):
-        core = l.strip(" <>,.:;-()[]")
-        if (re.fullmatch(r"(?:(?:Mr|Ms|Mrs|Miss|Shri|Smt)\.?\s+)?[A-Za-z.]+(?: [A-Za-z.]+){0,3}", core)
-                and i + 1 < len(lines) and re.search(r"\d|,", lines[i + 1])):
+_NOT_PERSON = re.compile(r"\b(ltd|limited|pvt|llp|services?|solutions?|corporat\w*|company|contractor|letter|offer|intent|"
+                         r"appointment|employment|office|tower|road|street|nagar|foundation|bank|group|india)\b", re.I)
+_PIN_LINE = re.compile(r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)")
+
+
+def _addressee(text: str, loose: bool = False) -> Optional[str]:
+    """Who the letter is addressed to: the name after "To" or a line starting with a title (Mr/Ms/...).
+    loose = also a bare name just above a postal address (PIN code) that is followed by "Dear"; use it
+    only when the AI reports a mismatch too, because company names and headings look the same
+    (bare lines alone wrongly flagged about 80 of 310 letters)."""
+    lines = [l.strip() for l in (text or "").splitlines()[:25]]
+    for i, line in enumerate(lines):
+        after = re.fullmatch(r"To\s*[,:.]?(?:\s*[:,]\s*(.+))?", line)
+        who = (after[1] or (lines[i + 1] if i + 1 < len(lines) else "")) if after else line
+        ok = after or re.match(r"(?:Mr|Ms|Mrs|Miss|Shri|Smt)\b\.?\s*[A-Z]", line)
+        if loose and not ok and not _NOT_PERSON.search(line):
+            dear = next((k for k in range(i + 1, min(i + 9, len(lines))) if re.match(r"Dear\b", lines[k])), None)
+            ok = dear and any(_PIN_LINE.search(l) for l in lines[i + 1:dear])
+        core = who.strip(" <>,.:;-()[]")
+        if ok and re.fullmatch(r"[A-Za-z.]+(?: [A-Za-z.]+){0,4}", core):
             return core
     return None
 
 
-def name_groups(text: str, exclude: set, raw_names: dict = None) -> dict:
+def name_groups(text: str, exclude: set, raw_names: dict = None, loose: bool = False) -> dict:
     groups = {}
-    a = _addressee(text)
+    a = _addressee(text, loose)
     if a and _tokens(a, exclude):
         groups["addressee"] = _tokens(a, exclude)
         if raw_names is not None:
@@ -199,14 +209,16 @@ _PLACE = {"addressee": "the address block", "salutation": "the greeting (Dear ..
           "name_field": "the employee-name field", "esign": "the e-signature"}
 
 
-def name_mismatch(text: str, exclude: set) -> Optional[str]:
+def name_mismatch(text: str, exclude: set, loose: bool = False) -> Optional[str]:
     """Detail string (with the actual names) if two places name the candidate with NO word in common."""
     raw = {}
-    g = name_groups(text, exclude, raw)
+    g = name_groups(text, exclude, raw, loose)
     keys = sorted(g)
     for i, a in enumerate(keys):
         for b in keys[i + 1:]:
-            if not (g[a] & g[b]):
+            # "SI TA" / "SITA", "MsSita" / "Sita": text layers split and merge words
+            one, two = ("".join(re.findall(r"[a-z]", raw.get(k, "").lower())) for k in (a, b))
+            if not (g[a] & g[b]) and not any(t in two for t in g[a]) and not any(t in one for t in g[b])                     and one not in two and two not in one:
                 return (f'{_PLACE[a].capitalize()} names "{raw.get(a, "?")}", but {_PLACE[b]} '
                         f'names "{raw.get(b, "?")}" - no name in common.')
     return None
@@ -265,7 +277,7 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
             out.append(_f("OFFER_FUTURE", f"Offer dated {-days} days after {now:%Y-%m-%d}"))
         elif days > 180:
             out.append(_f("OFFER_STALE", f"Offer age: {days} days, counted from the {basis} {ref:%Y-%m-%d}.",
-                          title=f"Offer age: {days} days"))
+                          title=f"Letter is {days} days old"))
 
     end = _date(getattr(fields, "contract_end_date", None))
     if settings.stage_c and fields.employment_type == "Permanent" and end:
@@ -280,7 +292,7 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
                    and not any(s in cw for s in _SCAN_APPS))
     if created and join and editor_made and created > join:
         out.append(_f("PDF_CREATED_AFTER_JOINING",
-                      f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Ask HR why."))
+                      f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Common when a letter is downloaded again."))
 
     # info only: in the corpus this is mostly HR software filling an old template (Aspose, iText)
     if created and offer and (offer - created).days > 30:
@@ -395,7 +407,7 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
 
     # code name check (deterministic) — HR/manager/company names are not the candidate
     excl = {t for s in (fields.hr_name, fields.reporting_to, fields.company_name) for t in _tokens(s, set())}
-    nm = name_mismatch(raw.full_text, excl)
+    nm = name_mismatch(raw.full_text, excl, loose=any(f.code == "NAME_MISMATCH" for f in analysis.flags))
     if nm:
         out.append(_f("NAME_MISMATCH", nm))
 
@@ -410,6 +422,11 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
                 out.append(_f("ESIGN_IMAGE_ONLY", f"{lf.detail} No signature is embedded in the PDF, so it cannot be verified.",
                               source="llm"))
                 owned.add("ESIGN_IMAGE_ONLY")
+            continue
+        if lf.code == "SMALL_ISSUE":           # “youcan” - two words run together
+            m = re.match(r"\s*[“\"](.+?)[”\"]\s*[-–—:]*\s*(.+)", lf.detail, re.S)
+            out.append(_f("SMALL_ISSUE", f"“{m[1]}”" if m else lf.detail, source="llm",
+                          title=(m[2][:1].upper() + m[2][1:90]).rstrip(" .") if m else None))
             continue
         code = lf.code if lf.code in LLM_CODES else "OTHER"
         if code == "OTHER" and _OWNED_TOPIC.search(f"{lf.title} {lf.detail}"):

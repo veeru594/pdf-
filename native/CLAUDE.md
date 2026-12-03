@@ -32,9 +32,9 @@ excluded from the Docker image, unused apt packages (libgl1/libglib) dropped (im
 build + in-container test verified), dead model fields removed, stale
 `PIPELINE_FACTS.md` deleted.
 
-**2026-12-03 (uncommitted):** SCORE_BELOW_80 is yellow again (LEGITIMATE = 80+); new NO_SIGNATORY (yellow) and
+**2026-12-03:** SCORE_BELOW_80 is yellow again (LEGITIMATE = 80+); new NO_SIGNATORY (yellow) and
 PDF_OLDER_THAN_OFFER (info: HR software reuses templates); `_real_site` accepts a short name that equals the domain;
-text limit 18k -> 60k chars; better salary/signature page choice. One paid run OK (Shabeen letter, 74, $0.049).
+text limit 18k -> 60k chars; better salary/signature page choice. Paid runs OK: 2 genuine letters, and the confirmed fake is still SUSPICIOUS.
 
 Wikipedia presence check: Wikimedia 429s the fake-Chrome UA, so `_WIKI_HEADERS` identifies honestly; short names match
 via Wikidata's official website; a blocked lookup is an error, not "not found". `_official_domain` still uses the old UA
@@ -45,8 +45,14 @@ served via `/report/<id>.pdf`, so the Supabase `reports` bucket can be private. 
 Also: joining up to 90 days before the letter date is yellow, not red; PDF_CREATED_AFTER_JOINING is info; server runs on
 India time (Dockerfile TZ); all PyMuPDF work runs on one thread. Free regression test: `python test_basics.py`.
 
+Name check: only names after "To", after Mr/Ms, or (if the AI also reports a mismatch) above a postal address. The old
+"first short line" rule wrongly flagged about 80 of 310 saved letters.
+
+Online check (2026-12-03): the letter's own site, Wikipedia, Wikidata (official website), DuckDuckGo (blocked). A site that
+blocks robots or needs JavaScript counts only if the address is exactly the company's name, has a mail server and is not parked.
+
 **Open:** Geeta letter 2026-11-30: model reply was unparseable JSON, cause unknown; F7 false DATES_INCONSISTENT (e-sign before effective date is normal);
-Compass official domain not found by name (Wikidata says "Compass Group"); end-to-end
+end-to-end
 time per letter on Sonnet 5.5 not measured yet (read `[NATIVE COST]` lines in Render logs).
 
 **2026-09-29 — detection hardening (`982f450`, pushed WITHOUT a paid test run).** Goal:
@@ -106,9 +112,13 @@ production's, kept byte-identical in the parts that must not drift
 - `pdf_report.py` — renders `AnalysisResult` to a real PDF via `fitz.Story` (PyMuPDF, no
   new deps).
 - `db.py` — all Supabase I/O (see Persistence below).
-- `static/index.html` — light non-technical UI: drop a PDF → animated loader → report
-  view (9-pillar grid, flags, extracted fields, Download-PDF) → "View past checks" opens
-  a history list backed by `/history`.
+- `static/index.html` — the web page (rebuilt 2026-12-03): the letter lies on a cutting mat, is cut into its nine
+  pieces while the checks run, then goes back together with every flaw marked on it. Past checks use `/history`.
+  Problems with the file itself (metadata) are marked on a "File details" slip above page 1: the `FILE` table in the page
+  maps each code to its line. `POST /marked` returns the letter with its problems drawn on it; nothing is stored.
+- `app/letter_view.py` — page images, the nine pieces and where each flag is printed (`POST /preview`, and `marks` in
+  the `/analyze` reply). Also the "why it matters / what to do" text per finding code: **add a row to `ADVICE` for
+  every new yellow/red code.** No AI calls, nothing stored.
 - `docs/HOW_IT_WORKS.md` — plain-language guide for HR / new teammates.
 - **2026-12-02 cleanup: native holds only server code.** Deleted: `native_prep.py`
   (footer dedup + placeholder exclusions merged into `app/pdf_reader.py`), `test_core.py`,
@@ -187,7 +197,7 @@ simpler and avoids that SDK quirk regardless.
 
 ## Commit state
 
-Live = `fc19d72` on `main` (2026-11-30). The user controls commit/push points —
+Latest on `main` = the 2026-12-03 UI rebuild (site suspended by the user, so not live yet). The user controls commit/push points —
 **do not commit or push without being told**.
 
 ## What's LEFT for native specifically

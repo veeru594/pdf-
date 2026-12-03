@@ -40,8 +40,15 @@ assert verdict(85, hr=None) == "MANUAL REVIEW"                          # nobody
 assert verdict(85, offer="2026-11-22") == "MANUAL REVIEW"               # issued 2 days after joining: not a reject
 assert verdict(85, offer="2026-11-22", join="2025-11-20") == "SUSPICIOUS"
 
+# two names in one letter: only real people count
+block = "MEERA\nLake Road, Mysuru 570001\nSub: Appointment\nDear ARJUN RAO"
+assert not F.name_mismatch("WELCOME TO WIPRO\nPune, 411001\nDear Sita", set())
+assert F.name_mismatch("To: Rohan Mehta\nDear Priya,", set())
+assert not F.name_mismatch(block, set()) and F.name_mismatch(block, set(), loose=True)
+
 # company names and addresses
 assert checker._domain_is_short_name("infinx.com", "Infinx Technology Solutions Pvt. Ltd.")
+assert checker._domain_is_short_name("quesscorp.com", "QUESS Corp Limited")
 assert not checker._domain_is_short_name("compass-group.com", "Compass India Food Services Pvt Ltd")
 assert not checker._public_host("169.254.169.254") and not checker._public_host("localhost")
 

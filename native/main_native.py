@@ -19,7 +19,7 @@ from pathlib import Path
 HERE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE_DIR))
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -32,6 +32,7 @@ from app.checker import check_domain, check_company_online
 from app.rules import (
     compute_date_logic, compute_salary_math, compute_completeness, compute_final_score,
 )
+from app import letter_view
 from app.report_writer import _build_html, _report_filename
 from native_scorer import score_native, NATIVE_MODEL, cost_usd
 import hashlib, json as _json
@@ -90,12 +91,6 @@ def health():
 async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, start: float) -> tuple[AnalysisResult, dict]:
     t = {}
     t0 = time.time()
-    try:
-        locked = await _pdf_job(_needs_password, file_bytes)
-    except Exception:
-        raise HTTPException(422, "This file is not a readable PDF.")
-    if locked:
-        raise HTTPException(422, "This PDF is password-protected. Remove the password and upload it again.")
     raw = await _pdf_job(read_pdf, file_bytes)
     t["read_pdf_incl_ocr"] = time.time() - t0
     if not raw.full_text.strip():
@@ -134,8 +129,7 @@ async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, star
     return result, usage
 
 
-@app.post("/analyze")
-async def analyze(file: UploadFile = File(...)):
+async def _read_upload(file: UploadFile) -> bytes:
     if file.content_type not in ["application/pdf", "application/octet-stream"]:
         raise HTTPException(400, f"Expected PDF, got {file.content_type}")
     data = await file.read()
@@ -143,12 +137,58 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(400, "Empty file received")
     if len(data) > settings.max_file_size_mb * 1024 * 1024:
         raise HTTPException(400, f"File too large — max {settings.max_file_size_mb} MB")
+    try:
+        locked = await _pdf_job(_needs_password, data)
+    except Exception:
+        raise HTTPException(422, "This file is not a readable PDF.")
+    if locked:
+        raise HTTPException(422, "This PDF is password-protected. Remove the password and upload it again.")
+    return data
+
+
+@app.post("/preview")
+async def preview(file: UploadFile = File(...)):
+    """The letter's pages and pieces for the web page. No AI call, nothing stored."""
+    data = await _read_upload(file)
+    try:
+        return JSONResponse(await _pdf_job(letter_view.preview, data))
+    except Exception:
+        logger.exception("[PREVIEW] failed")
+        raise HTTPException(422, "This PDF could not be displayed.")
+
+
+async def _reply(data: bytes, payload: dict, **extra) -> JSONResponse:
+    """The result plus where each flag is on the letter (worked out fresh, never cached)."""
+    flags, notes = payload["flags"], payload.get("notes") or []
+    try:
+        marks = await _pdf_job(letter_view.explain, data, flags + notes, payload.get("letter_summary") or {})
+    except Exception:
+        logger.exception("[MARKS] failed - result returned without them")
+        marks = []
+    return JSONResponse({**payload, "marks": marks[:len(flags)], "note_marks": marks[len(flags):], **extra})
+
+
+@app.post("/marked")
+async def marked(file: UploadFile = File(...), items: str = Form(...)):
+    """The uploaded letter with its problems drawn on it. Nothing is stored."""
+    data = await _read_upload(file)
+    try:
+        pdf = await _pdf_job(letter_view.marked_pdf, data, _json.loads(items)[:60])
+    except Exception:
+        logger.exception("[MARKED] failed")
+        raise HTTPException(422, "The marked letter could not be made.")
+    return Response(content=pdf, media_type="application/pdf")
+
+
+@app.post("/analyze")
+async def analyze(file: UploadFile = File(...)):
+    data = await _read_upload(file)
 
     key = _cache_key(data)
     hit = _cache_get(key)
     if hit:
         logger.info(f"[NATIVE CACHE HIT] {key[:16]} - same file already checked today, no API call")
-        return JSONResponse({**hit, "cached": True})
+        return await _reply(data, hit, cached=True)
 
     start = time.time()
     try:
@@ -185,7 +225,7 @@ async def analyze(file: UploadFile = File(...)):
     payload["report_url"] = report_url
     payload["report_pdf_url"] = report_pdf_url
     _cache_put(key, payload)
-    return JSONResponse(payload)
+    return await _reply(data, payload)
 
 
 # ── File-hash result cache ─────────────────────────────────────────────
@@ -195,7 +235,7 @@ async def analyze(file: UploadFile = File(...)):
 # ponytail: memory + local disk; on Render the disk is wiped on redeploy, which is fine.
 CACHE_DIR = HERE / "reports" / "result_cache"     # git-ignored (reports/)
 _MEM: dict = {}
-_CACHE_VERSION = "2026-12-03.1"   # bump when scoring/report logic changes so old results are not served
+_CACHE_VERSION = "2026-12-03.3"   # bump when scoring/report logic changes so old results are not served
 
 
 def _cache_key(data: bytes) -> str:
