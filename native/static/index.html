@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23123a35'/%3E%3Cpath d='M8 5h11l5 5v17H8z' fill='%23fff'/%3E%3Cpath d='M11 16h10' stroke='%23ffd84d' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{--ground:#f1f4f2;--ink:#15201d;--mut:#3d4a45;--line:#c5cfca;--hover:#e6ece8;--mat:#123a35;--yellow:#ffd84d;
     --bad:#b3261e;--warn:#7a4d00;--ok:#0b5c8a;--display:"Space Grotesk",Inter,system-ui,sans-serif}
@@ -32,17 +32,51 @@
   .btn.main:hover{background:#ffcf24}
   .btn:disabled{opacity:.6;cursor:default}
 
+  /* ── opening page ── */
+  #start{--ink:#16181f;--mut:#6e7280;--soft:#767c88;--card:#fff;--line:#ebecf2;--field:#fbfbfe;--accent:#5b50f0;--accent2:#8b7bff;--red:#d23b3b;
+    --ui:Inter,system-ui,sans-serif;--shadow:0 1px 2px #16181f08,0 12px 34px -18px #16181f33;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100dvh;padding:24px 18px;color:var(--ink);font-size:15px;
+    background:radial-gradient(640px 360px at 18% -8%,#6d5bff14,transparent 60%),radial-gradient(700px 420px at 100% 0%,#18c0c014,transparent 55%),#f7f7fb}
+  #start a{color:var(--accent);text-decoration:none}#start a:hover{text-decoration:underline}
+  #start .drop{display:block}
+  #input:focus-visible + .drop{outline:3px solid var(--accent);outline-offset:3px}
+  #start .hero{text-align:center;margin-bottom:26px}
+  #start .wordmark{font-family:var(--display);font-weight:700;font-size:clamp(40px,7.5vw,64px);
+            letter-spacing:-2px;line-height:1;color:var(--ink);display:inline-flex;perspective:600px}
+  #start .wordmark .w1{animation:wmL 1.05s cubic-bezier(.16,1,.3,1) both}
+  #start .wordmark .w2{animation:wmR 1.05s cubic-bezier(.16,1,.3,1) both}
+  #start .wordmark .key{font-size:1.18em;background:linear-gradient(135deg,#5b50f0,#8b7bff 60%,#18c0c0);
+                 -webkit-background-clip:text;background-clip:text;color:transparent;animation:keyGlow 1.4s 1s ease-out both}
+  @keyframes wmL{0%{opacity:0;transform:translateX(-70px) rotateY(28deg);letter-spacing:16px;filter:blur(9px)}100%{opacity:1;transform:none;letter-spacing:-2px;filter:none}}
+  @keyframes wmR{0%{opacity:0;transform:translateX(70px) rotateY(-28deg);letter-spacing:16px;filter:blur(9px)}100%{opacity:1;transform:none;letter-spacing:-2px;filter:none}}
+  @keyframes keyGlow{0%{filter:drop-shadow(0 0 0 #5b50f000)}40%{filter:drop-shadow(0 4px 16px #5b50f099)}100%{filter:drop-shadow(0 2px 6px #5b50f033)}}
+  #start .hero .tag{margin-top:12px;color:var(--mut);font-size:14.5px;animation:fadeUp .8s .55s both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  #start .card{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:8px}
+  #start .drop{border:1.5px dashed #d3d6e2;border-radius:15px;background:var(--field);padding:46px 22px;text-align:center;cursor:pointer;transition:.18s}
+  #start .drop:hover{border-color:var(--accent2);background:#f6f5ff}
+  #start .drop.over{border-color:var(--accent);background:#f1efff;transform:scale(.995)}
+  #start .drop .ic{width:52px;height:52px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,#efeefe,#e7e4ff);border-radius:14px;color:var(--accent)}
+  #start .drop .big{font-family:var(--display);font-size:18px;font-weight:600}
+  #start .drop .sm{color:var(--mut);font-size:13.5px;margin-top:4px}
+  #start .file{margin-top:14px;display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-weight:600;font-size:14px;background:#f1efff;border:1px solid #e2deff;border-radius:9px;padding:6px 12px}
+  #start .actions{padding:14px 14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  #start .hint{color:var(--red);font-size:13px}
+  #start .note{color:var(--soft);font-size:12px;margin-top:18px;text-align:center;max-width:480px}
+
+  #start .btn{font-family:var(--ui);font-size:15px;font-weight:600;border:0;cursor:pointer;color:#fff;
+       background:linear-gradient(140deg,#5b50f0,#6f60f6);border-radius:11px;padding:11px 22px;
+       box-shadow:0 8px 20px -8px #5b50f0aa;transition:.15s;display:inline-flex;align-items:center;gap:9px;text-decoration:none}
+  #start .btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px -8px #5b50f0aa}
+  #start .btn:disabled{opacity:.4;cursor:default;box-shadow:none}
+  #start .btn.ghost{background:#f1f2f7;color:var(--ink);box-shadow:none}
+
   /* the cutting mat */
   #work{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:32px;align-items:start}
   #mat{position:relative;min-height:min(78vh,760px);padding:clamp(16px,4vw,48px);border-radius:8px;overflow:hidden;background-color:var(--mat);
     background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);background-size:40px 40px}
-  #drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;max-width:500px;aspect-ratio:1/1.25;margin:0 auto;padding:24px;background:#fff;text-align:center;box-shadow:0 18px 40px #00000059;cursor:pointer;transition:transform .2s}
-  #drop:hover,#drop.over{transform:translateY(-6px)}
-  #drop.over{background:#fff8dc}
-  #drop strong{font:600 24px/1.25 var(--display)}
-  #drop span:not(.btn){color:var(--mut)}
   #input{position:absolute;opacity:0;width:1px;height:1px}
-  #input:focus-visible + #drop{outline:4px solid var(--yellow);outline-offset:4px}
   #pages{display:grid;gap:24px;max-width:760px;margin:0 auto}
   .page{position:relative;background:#fff;box-shadow:0 18px 40px #00000059}
   .page img{display:block;width:100%}
@@ -125,11 +159,49 @@
     #mat{min-height:0}.onlysmall{display:inline-flex}
   }
   @media(max-width:560px){#fname{display:none}.brand{flex:1;text-align:left;font-size:20px}header{gap:8px}header .btn{padding:0 12px}.mark .pin{--d:18px;font-size:11px}#pieces{gap:34px 14px}.piece figcaption{font-size:12px}}
+  /* desktop: everything fits the window; only the letter and the list scroll, each on its own */
+  @media(min-width:961px){
+    body{height:100dvh;overflow:hidden}
+    .wrap{display:flex;flex-direction:column;height:100dvh;max-width:1640px;padding-top:12px;padding-bottom:16px}
+    header{flex:none;margin-bottom:12px}
+    #work{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+    #mat{min-height:0;overflow:auto;padding:28px;background-attachment:local;scrollbar-width:thin;scrollbar-color:#ffffff73 transparent}
+    #side{position:static;max-height:none;align-content:start;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+    #past{flex:1;min-height:0;width:100%;overflow:auto;scrollbar-width:thin;padding:4px}
+    h1{font-size:clamp(30px,5.4vh,46px)}
+    body[data-view=ready] .page{width:fit-content;margin:0 auto}
+    body[data-view=ready] .page img{width:auto;max-width:100%;max-height:calc(100dvh - 148px)}
+    #pieces{grid-template-columns:repeat(3,1fr);gap:40px 22px;min-height:100%;align-content:space-evenly}
+    body[data-view=checking] .row{min-height:0;padding:7px 4px}
+  }
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body data-view="home">
-<div class="wrap">
+<section id="start">
+  <div class="hero">
+    <div class="wordmark"><span class="w1"><span class="key">O</span>ffer</span><span class="w2"><span class="key">V</span>erify</span></div>
+    <div class="tag">Is this offer letter genuine?</div>
+    <div class="tag" style="margin-top:6px"><a href="#" id="viewHistory">View past checks →</a></div>
+  </div>
+  <div class="card">
+    <input type="file" id="input" accept="application/pdf">
+    <label class="drop" id="drop" for="input">
+      <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z"/><path d="M12 17v-6"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg></div>
+      <div class="big">Drop your offer letter here</div>
+      <div class="sm">or click to browse — PDF only</div>
+      <div class="file" id="picked" style="display:none"></div>
+    </label>
+    <div class="actions">
+      <button class="btn" id="send" type="button" disabled>Check this letter
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
+      <span class="hint" id="hint" role="alert"></span>
+    </div>
+  </div>
+  <div class="note">Automated authenticity assessment — a decision aid, not a verdict. Please verify any flagged items before acting.</div>
+</section>
+
+<div class="wrap" id="app" hidden>
   <header>
     <button class="brand" id="home" type="button">OfferVerify</button>
     <span id="fname"></span>
@@ -139,8 +211,6 @@
 
   <main id="work">
     <section id="mat" aria-label="The letter">
-      <input type="file" id="input" accept="application/pdf">
-      <label id="drop" for="input"><strong>Drop your offer letter here</strong><span>or</span><span class="btn main">Choose a PDF</span></label>
       <div id="pages" hidden></div>
       <div id="pieces" hidden></div>
     </section>
@@ -183,20 +253,18 @@ let file = null, view = null, result = null, openFlag = -1, openCheck = "", run 
 function show(name) {
   document.body.dataset.view = name;
   $("work").hidden = name === "past"; $("past").hidden = name !== "past";
-  $("drop").hidden = name !== "home"; $("input").disabled = name !== "home";
+  $("start").hidden = name !== "home"; $("app").hidden = name === "home";
   $("pages").hidden = !["ready", "result"].includes(name);
   $("pieces").hidden = name !== "checking";
   $("again").hidden = !["ready", "result", "past"].includes(name);
   $("showPast").hidden = name === "past" || name === "checking";
+  $("mat").scrollTop = 0;
 }
 
 function home(message = "") {
   run++; file = view = result = null; $("input").value = ""; $("fname").textContent = "";
+  $("picked").style.display = "none"; $("send").disabled = true; $("hint").textContent = message;
   show("home");
-  $("side").innerHTML = `<div class="stack"><h1>Is this offer letter genuine?</h1>
-    <p class="lead">We take the letter apart, examine nine things, and mark every flaw where it appears.</p>
-    ${message ? `<p class="err" role="alert">${esc(message)}</p>` : ""}</div>
-    <ul class="list" style="margin:0">${CHECKS.map(([, name, did]) => `<li class="row"><span class="t"><strong>${name}</strong><small>${did}</small></span></li>`).join("")}</ul>`;
 }
 
 async function post(url) {
@@ -207,16 +275,31 @@ async function post(url) {
   return d;
 }
 
-// ── 1. the letter appears on the mat ──
-async function pick(f) {
+// ── 1. a letter is chosen on the opening page; "Check this letter" puts it on the mat ──
+function pick(f) {
   if (!f) return;
-  const me = ++run; file = f; $("fname").textContent = f.name;
-  $("side").innerHTML = `<div class="stack"><h1>Opening the letter</h1></div>`;
-  try { const v = await post("/preview"); if (me !== run) return; view = v; }
-  catch (e) { if (me === run) home(e.message); return; }
-  ready();
+  file = f; $("picked").style.display = "inline-flex"; $("picked").textContent = f.name;
+  $("send").disabled = false; $("hint").textContent = "";
 }
 
+async function send() {
+  const me = ++run; $("send").disabled = true; $("hint").textContent = "";
+  $("send").firstChild.textContent = "Opening the letter ";
+  let v, problem;
+  try { v = await post("/preview"); }
+  catch (e) { problem = e instanceof TypeError ? "The connection was lost. Check your internet and try again." : e.message; }
+  $("send").firstChild.textContent = "Check this letter ";
+  if (me !== run) return;
+  if (problem) return home(problem);
+  view = v; $("fname").textContent = file.name;
+  drawPages([view.pages[0]]); show("ready");
+  $("side").innerHTML = `<div class="stack"><h1>Examining the letter</h1></div>`;
+  await document.querySelector(".page img").decode().catch(() => {});
+  await wait(900);                       // let people see their letter whole before it is cut
+  if (me === run) check();
+}
+
+// shown only if a check fails, so it can be tried again
 function ready(message = "") {
   drawPages([view.pages[0]]);
   show("ready");
@@ -330,7 +413,7 @@ function finish() {
   $("pages").insertAdjacentHTML("afterbegin", slip());
   show("result");
   drawSide();
-  scrollTo({top: 0});
+  scrollTo({top: 0}); $("mat").scrollTop = $("side").scrollTop = 0;
 }
 
 function drawSide() {
@@ -439,6 +522,8 @@ $("input").onchange = () => pick($("input").files[0]);
 document.addEventListener("drop", e => { if (document.body.dataset.view === "home") pick(e.dataTransfer.files[0]); });
 $("home").onclick = $("again").onclick = () => home();
 $("showPast").onclick = past;
+$("viewHistory").onclick = e => { e.preventDefault(); past(); };
+$("send").onclick = send;
 $("find").oninput = () => { const q = $("find").value.trim().toLowerCase();
   document.querySelectorAll("#pastList>li").forEach(li => li.hidden = !li.textContent.toLowerCase().includes(q)); };
 home();
