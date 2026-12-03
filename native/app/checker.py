@@ -221,7 +221,14 @@ def _presence(
 
 # ── Method implementations ───────────────────────────────────────
 
-def _real_site(html: str, company_name: Optional[str]) -> tuple[bool, str]:
+def _domain_is_short_name(domain: str, company_name: str) -> bool:
+    """infinx.com for 'Infinx Technology Solutions': the domain is the first word(s) of the name."""
+    words = re.findall(r"[a-z0-9]+", _LEGAL.sub(" ", company_name.lower()))
+    d = _brand(domain)
+    return len(d) >= 4 and any(d == "".join(words[:k]) for k in range(1, len(words) + 1))
+
+
+def _real_site(html: str, company_name: Optional[str], domain: str = "") -> tuple[bool, str]:
     """Stage C: >= 2,000 characters of visible text AND the company's own name on the page
     (a 1 KB shell or a parent group's global site does not prove this company exists)."""
     text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", html or "")
@@ -231,15 +238,29 @@ def _real_site(html: str, company_name: Optional[str]) -> tuple[bool, str]:
     if company_name:
         squash = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
         name = squash(_LEGAL.sub(" ", company_name))
-        if name and name not in squash(visible):
+        page = squash(visible)
+        short_ok = domain and _domain_is_short_name(domain, company_name) and _brand(domain) in page
+        if name and name not in page and not short_ok:
             return False, "site does not name this company (parent/group site?)"
     return True, ""
+
+
+def _public_host(host: str) -> bool:
+    """The domain comes from an uploaded letter: never let it point the server at an internal address.
+    ponytail: redirects are not re-checked; nothing from the page is returned to the user."""
+    import ipaddress, socket
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]*\.[a-z]{2,}", host.lower()):
+        return False
+    try:
+        return all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(host, 443))
+    except OSError:
+        return False
 
 
 def _try_direct_website(domain: str, errors: list, company_name: Optional[str] = None) -> Optional[CompanyOnlineResult]:
     """Try https://{domain} and https://www.{domain}.  Live page = found."""
     bare = domain[4:] if domain.lower().startswith("www.") else domain
-    candidates = [f"https://{bare}", f"https://www.{bare}", f"http://{bare}"]
+    candidates = [f"{s}{h}" for s, h in (("https://", bare), ("https://", f"www.{bare}"), ("http://", bare)) if _public_host(h)]
     reached = False   # did any candidate URL actually return an HTTP response?
     for url in candidates:
         try:
@@ -249,7 +270,7 @@ def _try_direct_website(domain: str, errors: list, company_name: Optional[str] =
             reached = True
             # 200 + at least 1.5 KB of content = a real site, not a parking page
             if r.status_code == 200 and len(r.text) > 1500:
-                if settings.findings_v2 and settings.stage_c and not _real_site(r.text, company_name)[0]:
+                if settings.findings_v2 and settings.stage_c and not _real_site(r.text, company_name, bare)[0]:
                     continue          # reachable but a shell / parent site: not "found" (no +7)
                 return CompanyOnlineResult(
                     found=True,
@@ -269,6 +290,30 @@ def _try_direct_website(domain: str, errors: list, company_name: Optional[str] =
     return None
 
 
+# Wikimedia blocks clients that pretend to be a browser (HTTP 429), so identify honestly.
+_WIKI_HEADERS = {"User-Agent": "company-lookup/1.0 python-requests"}
+_GENERIC_TAIL = {"services", "service", "solutions", "solution", "technologies", "technology", "tech", "global",
+                 "international", "systems", "software", "infotech", "enterprises", "consulting", "group"}
+
+
+def _short_name_site(title: str, company_name: str) -> Optional[str]:
+    """'VFS Global' for 'VFS Global Services Private Limited': the article title is the start of
+    the name, only generic words follow, and its official website carries that same short name."""
+    words = lambda t: re.findall(r"[a-z0-9]+", _LEGAL.sub(" ", t.lower()))
+    t, full = words(title), words(company_name)
+    if not t or full[:len(t)] != t or not set(full[len(t):]) <= _GENERIC_TAIL:
+        return None
+    r = requests.get("https://www.wikidata.org/w/api.php", headers=_WIKI_HEADERS, timeout=6, params={
+        "action": "wbgetentities", "sites": "enwiki", "titles": title, "props": "claims", "format": "json"})
+    r.raise_for_status()
+    for e in r.json().get("entities", {}).values():
+        for c in e.get("claims", {}).get("P856", []):
+            url = c["mainsnak"].get("datavalue", {}).get("value") or ""
+            if url and _brand(url.split("//")[-1].split("/")[0]) == "".join(t):
+                return url.split("//")[-1].split("/")[0].removeprefix("www.")
+    return None
+
+
 def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineResult]:
     """Wikipedia REST API — fast, no bot-blocking, structured response."""
     try:
@@ -276,7 +321,7 @@ def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineRes
         slug = re.sub(r"\s+", "_", company_name.strip())
         r = requests.get(
             f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}",
-            headers={**HEADERS, "Accept": "application/json"},
+            headers={**_WIKI_HEADERS, "Accept": "application/json"},
             timeout=6,
         )
         if r.status_code == 200:
@@ -294,7 +339,7 @@ def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineRes
                 "action": "query", "list": "search", "format": "json",
                 "srsearch": company_name, "srlimit": 3,
             },
-            headers=HEADERS, timeout=6,
+            headers=_WIKI_HEADERS, timeout=6,
         )
         if r.status_code == 200:
             hits = r.json().get("query", {}).get("search", [])
@@ -310,6 +355,15 @@ def _try_wikipedia(company_name: str, errors: list) -> Optional[CompanyOnlineRes
                         score=7,
                         note=f"Wikipedia search match: {hit.get('title')}"
                     )
+            if settings.findings_v2 and settings.stage_c:
+                for hit in hits:
+                    site = _short_name_site(hit.get("title") or "", company_name)
+                    if site:
+                        return CompanyOnlineResult(
+                            found=True, score=7,
+                            note=f"Wikipedia: {hit['title']}, official website {site}")
+        else:
+            errors.append(f"Wikipedia refused the request (HTTP {r.status_code})")   # blocked is not "not found"
     except Exception:
         errors.append("Wikipedia request error")
     return None
@@ -333,6 +387,8 @@ def _try_duckduckgo(company_name: str, errors: list) -> Optional[CompanyOnlineRe
                     score=7,
                     note=f"DuckDuckGo: {link_count} organic result(s)"
                 )
+        elif r.status_code != 200:   # HTTP 202 = bot-check page
+            errors.append(f"DuckDuckGo refused the request (HTTP {r.status_code})")
     except Exception:
         errors.append("DuckDuckGo request error")
     return None

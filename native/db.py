@@ -83,7 +83,8 @@ def save_analysis(result: AnalysisResult, file_name: str, html: str, pdf_bytes: 
     pdf_path = f"{row_id}.pdf"
     try:
         _upload_raw(html_path, html.encode("utf-8"), "text/html; charset=utf-8")
-        report_pdf_url = _upload_raw(pdf_path, pdf_bytes, "application/pdf")
+        _upload_raw(pdf_path, pdf_bytes, "application/pdf")
+        report_pdf_url = f"/report/{row_id}.pdf"
         # HTML is served through native's own /report/{id}.html, not Supabase's
         # public URL directly — Supabase forces Content-Type: text/plain on any
         # object it detects as HTML (anti-XSS: a public bucket must not be usable
@@ -122,21 +123,21 @@ def save_analysis(result: AnalysisResult, file_name: str, html: str, pdf_bytes: 
         return {"report_url": "", "report_pdf_url": ""}
 
 
-def fetch_report_html(row_id: str) -> Optional[bytes]:
-    """Fetch a stored HTML report's raw bytes for /report/{id}.html to re-serve
-    with the correct Content-Type (see save_analysis for why). None if not
+def fetch_report(name: str) -> Optional[bytes]:
+    """Fetch a stored report's raw bytes ("<id>.html" or "<id>.pdf") for /report/ to
+    re-serve with the correct Content-Type. Works with a private bucket. None if not
     found/configured/failed."""
     if not SUPABASE_URL or not SUPABASE_KEY:
         return None
     try:
         resp = requests.get(
-            f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{row_id}.html",
+            f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{name}",
             headers={"Authorization": f"Bearer {SUPABASE_KEY}", "apikey": SUPABASE_KEY},
             timeout=30,
         )
         return resp.content if resp.status_code == 200 else None
     except Exception:
-        logger.exception("[SUPABASE] fetch_report_html failed")
+        logger.exception("[SUPABASE] fetch_report failed")
         return None
 
 
@@ -153,7 +154,11 @@ def list_analyses(limit: int = 50, offset: int = 0) -> list[dict]:
                 .order("created_at", desc=True)
                 .range(offset, offset + limit - 1)
                 .execute())
-        return resp.data or []
+        rows = resp.data or []
+        for r in rows:   # older rows stored a public storage link
+            if r.get("report_pdf_path"):
+                r["report_pdf_path"] = f"/report/{r['id']}.pdf"
+        return rows
     except Exception:
         logger.exception("[SUPABASE] list_analyses failed")
         return []

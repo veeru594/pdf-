@@ -28,7 +28,7 @@ CODES = {
     # ── needs a human (code) ──
     "OFFER_STALE":                ("yellow", "Offer age over 6 months", "code"),
     "CONTRACT_ENDED":             ("yellow", "Fixed-term contract has ended", "code"),
-    "PDF_CREATED_AFTER_JOINING":  ("yellow", "PDF created after joining date", "code"),
+    "PDF_CREATED_AFTER_JOINING":  ("info",   "PDF created after joining date", "code"),
     "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy - lower confidence", "code"),
     "VISUAL_UNVERIFIED":          ("yellow", "Visual analysis incomplete", "code"),
     "NO_ONLINE_PRESENCE":         ("info",   "No verifiable online presence", "code"),
@@ -40,11 +40,12 @@ CODES = {
     "ONLINE_EDITOR":              ("yellow", "Processed with an online PDF editor", "code"),
     "SAL_MATH_MISMATCH":          ("yellow", "Salary figures do not add up", "code"),
     "LOW_COMPLETENESS":           ("yellow", "Key fields missing", "code"),
+    "NO_SIGNATORY":               ("yellow", "No company signatory found", "code"),
     "DOMAIN_NO_DNS":              ("yellow", "Company domain does not resolve", "code"),
     "DOMAIN_FAKE":                ("red",    "Company domain in the letter does not exist", "code"),
     "PROCESSING_ERROR":           ("yellow", "Document processing issue", "code"),
     "AI_FAILED":                  ("yellow", "AI scoring failed", "code"),
-    "SCORE_BELOW_80":             ("info",   "Score below 80", "code"),
+    "SCORE_BELOW_80":             ("yellow", "Score below 80", "code"),
     "SCORE_BELOW_51":             ("yellow", "Score below 51", "code"),
     # ── needs a human (LLM may report; capped at yellow) ──
     "NAME_MISMATCH":              ("yellow", "Name mismatch", "both"),
@@ -78,6 +79,7 @@ CODES = {
     "SAL_MISCOPIED":              ("info",   "Transcribed amount not found in PDF text", "code"),
     # ── notes ──
     "META_MODIFIED_AFTER_CREATION": ("info", "PDF modified after creation", "code"),
+    "PDF_OLDER_THAN_OFFER":       ("info",   "PDF is older than the offer date", "code"),
     "META_STRIPPED":              ("info",   "PDF metadata stripped", "code"),
     "META_NO_DATE":               ("info",   "No creation date in the PDF", "code"),
     "SHORT_JOIN_GAP":             ("info",   "Very short joining gap", "code"),
@@ -249,7 +251,10 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
     if template_found:
         out.append(_f("UNFILLED_TEMPLATE", ", ".join(template_found[:4])))
     if date_logic.get("gap_impossible"):
-        out.append(_f("DATE_IMPOSSIBLE", date_logic.get("gap_note", "")))
+        # HR often issues the appointment letter after the person has joined: only a long gap is red
+        late = -(date_logic.get("gap_days") or 0)
+        out.append(_f("DATE_IMPOSSIBLE", f"Joining date is {late} day(s) before the letter's date.",
+                      severity="yellow" if late <= settings.max_joining_gap_days else "red"))
 
     # offer age — from the offer date, else the joining/effective date
     offer, join = _date(fields.offer_date), _date(fields.joining_date)
@@ -277,7 +282,14 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
         out.append(_f("PDF_CREATED_AFTER_JOINING",
                       f"PDF created {created:%Y-%m-%d}, {(created - join).days} days after the joining date {join:%Y-%m-%d}. Ask HR why."))
 
+    # info only: in the corpus this is mostly HR software filling an old template (Aspose, iText)
+    if created and offer and (offer - created).days > 30:
+        out.append(_f("PDF_OLDER_THAN_OFFER", f"PDF dated {created:%Y-%m-%d}, {(offer - created).days} days before the "
+                      f"offer date {offer:%Y-%m-%d}. Usually HR software reusing a template."))
+
     sigs = getattr(raw, "esign", None) or []
+    if not (fields.hr_name or fields.hr_designation or sigs or getattr(analysis, "analysis_failed", False)):
+        out.append(_f("NO_SIGNATORY", "The letter names nobody who signed it for the company, and has no digital signature."))
     if settings.stage_c and sigs:
         if any(s["digest_ok"] is False for s in sigs):
             out.append(_f("ESIGN_DIGEST_MISMATCH", "A hash of the signed bytes is not in the signature - content changed after signing."))
@@ -447,7 +459,7 @@ def clamp_score(score: int, label: str) -> int:
 def narrative(findings: list, label: str) -> str:
     issues = sorted((f for f in findings if f.severity in ("red", "yellow")), key=lambda f: _RANK[f.severity])
     if not issues:
-        return f"{label} - all checks passed."
+        return f"{label} - no red or yellow flags."
     word = "of concern" if label == "SUSPICIOUS" else "to check"
     return f"{label} - {len(issues)} item(s) {word}: " + "; ".join(f.title for f in issues) + "."
 

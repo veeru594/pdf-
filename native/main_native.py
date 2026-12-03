@@ -12,7 +12,8 @@ No inbox, no batch, no cron — just upload + analyze + save.
 
 Run:  ./.venv/Scripts/python.exe native/main_native.py   ->  http://localhost:8004
 """
-import sys, time, asyncio, logging, traceback
+import sys, time, asyncio, logging, traceback, uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE_DIR = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ from app.rules import (
 from app.report_writer import _build_html, _report_filename
 from native_scorer import score_native, NATIVE_MODEL, cost_usd
 import hashlib, json as _json
-from native_prep import prepare_native
+import fitz
 from pdf_report import build_pdf
 import db as supabase_db
 
@@ -49,6 +50,20 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title=f"{settings.app_name} — NATIVE (regex-free)", version=settings.app_version)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["POST", "GET"], allow_headers=["*"])
+
+# PyMuPDF is not thread-safe, so every PDF job runs on this one worker thread; the site itself
+# stays responsive. ponytail: letters are read one at a time, use processes if that gets slow.
+_PDF = ThreadPoolExecutor(1)
+
+
+async def _pdf_job(fn, *args):
+    return await asyncio.get_running_loop().run_in_executor(_PDF, fn, *args)
+
+
+def _needs_password(data: bytes) -> bool:
+    with fitz.open(stream=data, filetype="pdf") as doc:
+        return bool(doc.needs_pass)
+
 
 # native-only static + reports (separate from production)
 app.mount("/saved-reports", StaticFiles(directory=str(REPORTS_DIR)), name="saved-reports")
@@ -75,11 +90,16 @@ def health():
 async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, start: float) -> tuple[AnalysisResult, dict]:
     t = {}
     t0 = time.time()
-    raw = read_pdf(file_bytes)
+    try:
+        locked = await _pdf_job(_needs_password, file_bytes)
+    except Exception:
+        raise HTTPException(422, "This file is not a readable PDF.")
+    if locked:
+        raise HTTPException(422, "This PDF is password-protected. Remove the password and upload it again.")
+    raw = await _pdf_job(read_pdf, file_bytes)
     t["read_pdf_incl_ocr"] = time.time() - t0
     if not raw.full_text.strip():
         raise HTTPException(422, "Could not extract text from PDF — may be a scanned image.")
-    prepare_native(file_bytes, raw)  # FIX 1 footer dedup + FIX 2 placeholder exclusions
 
     # THE ONE CALL: extract + score 8 pillars (no regex)
     t0 = time.time()
@@ -107,7 +127,6 @@ async def _run_native(file_bytes: bytes, file_name: str, file_size_kb: int, star
     )
     t["rules"] = time.time() - t0
     result.model = usage.get("model", "")
-    usage = {k: v for k, v in usage.items() if k != "raw_reply"}
     usage["ocr"] = raw.ocr_usage
     usage["cost_usd"] = round(cost_usd(usage) + cost_usd(raw.ocr_usage), 4)
     usage["timings_s"] = {k: round(v, 1) for k, v in t.items()}
@@ -142,7 +161,7 @@ async def analyze(file: UploadFile = File(...)):
 
     src = file.filename or "unknown.pdf"
     html = _build_html(result, src)
-    pdf_bytes = build_pdf(result, src)
+    pdf_bytes = await _pdf_job(build_pdf, result, src)
 
     # Supabase is the durable store (survives a redeploy). Local disk is only
     # a fallback for zero-setup local dev when SUPABASE_URL isn't configured —
@@ -176,7 +195,7 @@ async def analyze(file: UploadFile = File(...)):
 # ponytail: memory + local disk; on Render the disk is wiped on redeploy, which is fine.
 CACHE_DIR = HERE / "reports" / "result_cache"     # git-ignored (reports/)
 _MEM: dict = {}
-_CACHE_VERSION = "2026-11-23.3"   # bump when scoring/report logic changes so old results are not served
+_CACHE_VERSION = "2026-12-03.1"   # bump when scoring/report logic changes so old results are not served
 
 
 def _cache_key(data: bytes) -> str:
@@ -214,14 +233,23 @@ def history(limit: int = 50, offset: int = 0):
 
 
 @app.get("/report/{report_id}.html")
-def report_html(report_id: str):
+def report_html(report_id: uuid.UUID):
     """Re-serves a Supabase-stored HTML report with the real Content-Type —
-    see db.fetch_report_html for why this proxy exists (Supabase forces
+    see db.save_analysis for why this proxy exists (Supabase forces
     text/plain on stored HTML at every endpoint, public or authenticated)."""
-    body = supabase_db.fetch_report_html(report_id)
+    body = supabase_db.fetch_report(f"{report_id}.html")
     if body is None:
         raise HTTPException(404, "Report not found")
     return Response(content=body, media_type="text/html; charset=utf-8")
+
+
+@app.get("/report/{report_id}.pdf")
+def report_pdf(report_id: uuid.UUID):
+    """Serves the stored PDF report, so the storage bucket itself can be private."""
+    body = supabase_db.fetch_report(f"{report_id}.pdf")
+    if body is None:
+        raise HTTPException(404, "Report not found")
+    return Response(content=body, media_type="application/pdf")
 
 
 if STATIC_DIR.exists():

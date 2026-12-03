@@ -3,6 +3,7 @@ import re
 import base64
 from typing import Optional
 from datetime import datetime
+from collections import Counter
 
 import pdfplumber
 import fitz
@@ -35,6 +36,7 @@ def read_pdf(file_bytes: bytes, as_of: Optional[datetime] = None) -> RawPDFData:
     result.composite_artifacts = _scan_composite_forgery(file_bytes, result)
     from app.esign import check as _esign_check
     result.esign = _esign_check(file_bytes)
+    result.full_text, _ = deduplicate_footers(result.full_text)
 
     return result
 
@@ -377,16 +379,25 @@ _SIGNATURE_KW = frozenset([
     "acceptance", "employee signature",
 ])
 
+# A company sign-off, as opposed to a page that merely mentions "acceptance" or "human resources".
+_SIGN_OFF = re.compile(r"authori[sz]ed\s+signator|signing authority|yours\s+(?:sincerely|faithfully|truly)"
+                       r"|for and on behalf", re.I)
+
+
 def _detect_key_pages(doc, n: int) -> tuple[list[int], list[int]]:
-    """Return (salary_pages, signature_pages) by keyword-scanning each page."""
+    """Return (salary_pages, signature_pages) by keyword-scanning each page.
+    Both are ordered weakest to strongest, so [-1] is the best page."""
+    texts = [doc[i].get_text().lower() for i in range(n)]
     salary_pages = []
     signature_pages = []
     for i in range(n):
-        text_lc = doc[i].get_text().lower()
+        text_lc = texts[i]
         if any(kw in text_lc for kw in _SALARY_KW):
             salary_pages.append(i)
         if any(kw in text_lc for kw in _SIGNATURE_KW):
             signature_pages.append(i)
+    salary_pages.sort(key=lambda i: sum(kw in texts[i] for kw in _SALARY_KW))
+    signature_pages.sort(key=lambda i: bool(_SIGN_OFF.search(texts[i])))
     return salary_pages, signature_pages
 
 
@@ -411,9 +422,11 @@ def _render_pages(file_bytes: bytes, result: RawPDFData) -> list[str]:
         lean = settings.findings_v2 and text_layer
         if lean:
             # The words are already in the text layer; images are only for visual forensics
-            # (letterhead, stamp, signature). Page 1 + salary page + signature page.
+            # (letterhead, stamp, signature). Short letters: every page. Longer ones: page 1,
+            # the salary page, the two best signature pages and the last page.
             salary_pages, signature_pages = _detect_key_pages(doc, n)
-            pages_to_render = [0] + salary_pages[-1:] + (signature_pages[-1:] or [n - 1])
+            pages_to_render = (list(range(n)) if n <= 4 else
+                               sorted({0, n - 1, *salary_pages[-1:], *signature_pages[-2:]}))
         elif n <= 4:
             pages_to_render = list(range(n))
         else:
@@ -484,10 +497,7 @@ def _render_signature_crop(file_bytes: bytes, result: RawPDFData) -> Optional[st
 
         # Pick the signature page: last page whose text shows a sign-off keyword;
         # fall back to the last page (image-based scans have no text to match).
-        sig_page = n - 1
-        for i in range(n):
-            if any(kw in doc[i].get_text().lower() for kw in _SIGNATURE_KW):
-                sig_page = i  # keep the LAST match — sign-off is near the end
+        sig_page = (_detect_key_pages(doc, n)[1] or [n - 1])[-1]
         result.signature_crop_page = sig_page + 1
         page = doc[sig_page]
 
@@ -573,33 +583,96 @@ _PLACEHOLDER_PATTERNS = [
     (re.compile(r'<[A-Z][A-Z _]+>'),                 'angle-bracket placeholder'),
 ]
 
-def _scan_placeholders(file_bytes: bytes, result: RawPDFData) -> list[dict]:
-    """
-    Scan each page for unfilled placeholder patterns before Claude sees anything.
-    Regex can reliably catch RRRRRR, dashes, brackets that Claude may miss in noisy text.
-    Returns per-page findings: [{"page": 1, "patterns": [{"type": ..., "examples": [...]}]}]
-    """
+# Lines that are never unfilled template fields (signature/ack lines, masked IDs).
+PLACEHOLDER_EXCLUSIONS = [re.compile(p, re.IGNORECASE) for p in [
+    r'signature of candidate',
+    r'sign here',
+    r'acknowledgement',
+    r'dated[\s:]*$',
+    r'^_{3,}$',
+    r'i,\s*_{2,}',
+    r'xxxx\d{4}',
+    r'place[\s:]*$',
+    r'^(signature|date|name|place)\b[^_]{0,20}_{3,}$',   # acceptance blanks: "Signature: ____"
+]]
+
+# Dash/underscore runs are formatting far more often than unfilled blanks (corpus: 85/418
+# letters were Gmail "Forwarded message" headers, 38 separator rules, ~15 multi-field
+# acceptance lines). These exclusions apply ONLY to dash/underscore blanks - bracket,
+# angle, {{var}} and RRRR placeholders are always counted, even on such lines.
+_SOFT_BLANKS = {"dash blank", "underscore blank"}
+_SOFT_EXCLUDE = re.compile(
+    r"forwarded message|original message"                              # e-mail print headers
+    r"|^[\s\-_=.*|]+$"                                                 # separator rules
+    r"|[A-Za-z)]\s?-{5,}|-{5,}\s?\("                                   # leaders: "Gratuity-----(C)"
+    r"|\b(signature|signed|date|place|name|location|executed|witness"
+    r"|employee|candidate|accepted|i,?)\b[^A-Za-z0-9]*[-_]{3,}",       # label: ____ (acceptance blocks)
+    re.IGNORECASE)
+
+
+def _skip_line(line: str, label: str) -> bool:
+    s = line.strip()
+    return (any(rx.search(s) for rx in PLACEHOLDER_EXCLUSIONS)
+            or (label in _SOFT_BLANKS and bool(_SOFT_EXCLUDE.search(s))))
+
+
+def _rescan_placeholders(pages_text_list: list[str]) -> list[dict]:
+    """Per-page placeholder hits, skipping excluded lines.
+    Returns [{"page": 1, "patterns": [{"type": ..., "examples": [...]}]}]"""
     findings = []
+    for i, text in enumerate(pages_text_list):
+        page_hits: dict[str, list[str]] = {}
+        for pattern, label in _PLACEHOLDER_PATTERNS:
+            for line in text.splitlines():
+                if _skip_line(line, label):
+                    continue
+                for m in pattern.findall(line):
+                    hits = page_hits.setdefault(label, [])
+                    if len(hits) < 3:
+                        hits.append(m if isinstance(m, str) else str(m))
+        if page_hits:
+            findings.append({"page": i + 1,
+                             "patterns": [{"type": k, "examples": v} for k, v in page_hits.items()]})
+    return findings
+
+
+def _scan_placeholders(file_bytes: bytes, result: RawPDFData) -> list[dict]:
+    """Scan each page for unfilled placeholder patterns (RRRRR, [NAME], {{var}}, ____)
+    before Claude sees anything."""
     try:
         doc = fitz.open(stream=file_bytes, filetype="pdf")
-        for page_num in range(len(doc)):
-            text = doc[page_num].get_text()
-            page_findings = []
-            for pattern, label in _PLACEHOLDER_PATTERNS:
-                matches = pattern.findall(text)
-                if matches:
-                    page_findings.append({"type": label, "examples": matches[:3]})
-            if page_findings:
-                findings.append({"page": page_num + 1, "patterns": page_findings})
+        pages = [doc[i].get_text() for i in range(len(doc))]
         doc.close()
-        if findings:
-            total = sum(len(f["patterns"]) for f in findings)
-            result.extraction_warnings.append(
-                f"Placeholder scan: {total} pattern type(s) found across {len(findings)} page(s)"
-            )
     except Exception as e:
         result.extraction_warnings.append(f"Placeholder scan error: {str(e)}")
+        return []
+    findings = _rescan_placeholders(pages)
+    if findings:
+        total = sum(len(f["patterns"]) for f in findings)
+        result.extraction_warnings.append(
+            f"Placeholder scan: {total} pattern type(s) across {len(findings)} page(s)")
     return findings
+
+
+# ── FOOTER DEDUP ────────────────────────────────────────────────
+
+def deduplicate_footers(full_text: str, min_repeats: int = 4) -> tuple[str, list[str]]:
+    """A line repeated >= min_repeats times (~once per page) is a footer (address/CIN/
+    website): keep the first occurrence, drop the rest so Claude doesn't read it 7x.
+    Returns (cleaned_text, removed_lines)."""
+    lines = full_text.splitlines()
+    counts = Counter(l.strip() for l in lines if l.strip())
+    footer = {ln for ln, c in counts.items() if c >= min_repeats}
+    seen, out, removed = set(), [], []
+    for line in lines:
+        s = line.strip()
+        if s in footer:
+            if s in seen:
+                removed.append(s)
+                continue
+            seen.add(s)
+        out.append(line)
+    return "\n".join(out), removed
 
 
 # ── RED PHRASE SCAN ─────────────────────────────────────────────

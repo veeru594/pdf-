@@ -32,7 +32,20 @@ excluded from the Docker image, unused apt packages (libgl1/libglib) dropped (im
 build + in-container test verified), dead model fields removed, stale
 `PIPELINE_FACTS.md` deleted.
 
-**Open:** F7 false DATES_INCONSISTENT (e-sign before effective date is normal);
+**2026-12-03 (uncommitted):** SCORE_BELOW_80 is yellow again (LEGITIMATE = 80+); new NO_SIGNATORY (yellow) and
+PDF_OLDER_THAN_OFFER (info: HR software reuses templates); `_real_site` accepts a short name that equals the domain;
+text limit 18k -> 60k chars; better salary/signature page choice. One paid run OK (Shabeen letter, 74, $0.049).
+
+Wikipedia presence check: Wikimedia 429s the fake-Chrome UA, so `_WIKI_HEADERS` identifies honestly; short names match
+via Wikidata's official website; a blocked lookup is an error, not "not found". `_official_domain` still uses the old UA
+(fixing it would switch on more yellow contact flags).
+
+**No login (user's decision, 2026-12-03):** anyone with the link can see past checks and upload letters. PDF reports are
+served via `/report/<id>.pdf`, so the Supabase `reports` bucket can be private. Site suspended by the user on 2026-12-03.
+Also: joining up to 90 days before the letter date is yellow, not red; PDF_CREATED_AFTER_JOINING is info; server runs on
+India time (Dockerfile TZ); all PyMuPDF work runs on one thread. Free regression test: `python test_basics.py`.
+
+**Open:** Geeta letter 2026-11-30: model reply was unparseable JSON, cause unknown; F7 false DATES_INCONSISTENT (e-sign before effective date is normal);
 Compass official domain not found by name (Wikidata says "Compass Group"); end-to-end
 time per letter on Sonnet 5.5 not measured yet (read `[NATIVE COST]` lines in Render logs).
 
@@ -51,7 +64,7 @@ gate. The Ajay letter is a **user-confirmed FAKE** — Gate 3c stays; an outside
   bypass Gate 2); prompt adds internal-consistency checks (mixed date formats, field-only
   font changes, stamp vs letterhead company); Claude returns `findings` → report flags.
 - `app/config.py`: `extra="ignore"` so `.env`'s SUPABASE_* keys don't crash startup.
-- `test_core.py`: free offline regression check — run before every push.
+- `test_core.py` (deleted 2026-12-02): was the free offline regression check.
 
 **Watch on the live site:** an "AI Scoring Failed" flag = the new prompt output doesn't
 parse (revert the prompt part of `982f450`); duplicate/noisy flags = findings list.
@@ -88,8 +101,6 @@ production's, kept byte-identical in the parts that must not drift
   impersonation checks + a brevity cap. Static block sent with `cache_control` (prompt
   caching — confirmed working live, `cache_read` hits on repeat runs).
   `_MAX_TOKENS=3000`.
-- `native_prep.py` — footer dedup + placeholder-scan exclusions, mutates `raw` in place
-  before the Claude call.
 - `main_native.py` — FastAPI app. Endpoints: `/`, `/analyze`, `/health`, `/history`,
   `/report/{id}.html` (see Persistence below).
 - `pdf_report.py` — renders `AnalysisResult` to a real PDF via `fitz.Story` (PyMuPDF, no
@@ -98,17 +109,11 @@ production's, kept byte-identical in the parts that must not drift
 - `static/index.html` — light non-technical UI: drop a PDF → animated loader → report
   view (9-pillar grid, flags, extracted fields, Download-PDF) → "View past checks" opens
   a history list backed by `/history`.
-- `supabase_schema.sql` — one-time setup (table + public bucket), already run against the
-  live project. Kept for reference/re-provisioning only.
-- `test_core.py` — free offline regression check (parser, clamp, gate titles, Ajay
-  metadata/composite). `../.venv/Scripts/python.exe test_core.py` from `native/`.
-- `run_native.py` — CLI runner, prints verdict/pillars + per-letter ₹ cost; redacted JSON
-  dumps, `--replay` (no API calls), OCR cache. Local testing only.
-- `run_fixtures.py` + `fixtures/` — graded expectations F1–F7 against run dumps (letter
-  PDFs live outside the repo in `Downloads/offerverify-fixtures`).
 - `docs/HOW_IT_WORKS.md` — plain-language guide for HR / new teammates.
-- Dev/test files, `fixtures/`, `docs/`, `supabase_schema.sql` and all `*.md` are excluded
-  from the Docker image (`.dockerignore`) — the image holds only the server code.
+- **2026-12-02 cleanup: native holds only server code.** Deleted: `native_prep.py`
+  (footer dedup + placeholder exclusions merged into `app/pdf_reader.py`), `test_core.py`,
+  `run_native.py`, `run_fixtures.py` + `fixtures/`, `supabase_schema.sql`. All
+  recoverable from git (`fc19d72`). `docs/` and `*.md` are excluded from the Docker image.
 - `app/` — independent copy of production's shared library (see
   [../production/CLAUDE.md](../production/CLAUDE.md) §8 for what each file does), minus
   `inbox.py`/`batch_processor.py` (deleted — native never had an inbox/batch flow) and
@@ -121,7 +126,7 @@ production's, kept byte-identical in the parts that must not drift
 
 Project `pbqmymzlxpsvkqltlqpf`. Table `analyses` (one row per processed letter: verdict,
 score, full pillar breakdown, flags, extracted fields, token usage — see
-`supabase_schema.sql` for the full column list) + Storage bucket `reports` (public).
+`db.py` for the columns written) + Storage bucket `reports` (public).
 Deliberately **reports-only retention — the original uploaded PDF is never stored**, to
 minimise candidate PII kept in the cloud.
 
@@ -177,12 +182,12 @@ simpler and avoids that SDK quirk regardless.
 - No apt packages needed: PyMuPDF/pdfplumber wheels are self-contained (libgl1/libglib
   removed 2026-11-30, verified with a full build + in-container test run).
 - **Run locally:** `cd native` then `..\.venv\Scripts\python.exe main_native.py` →
-  localhost:8004 (reads `native/.env`). Free check before every push:
-  `..\.venv\Scripts\python.exe test_core.py`.
+  localhost:8004 (reads `native/.env`). Free check before every push: start
+  it and upload a letter (test_core.py was deleted 2026-12-02).
 
 ## Commit state
 
-Live = `418e305` on `main`. The user controls commit/push points —
+Live = `fc19d72` on `main` (2026-11-30). The user controls commit/push points —
 **do not commit or push without being told**.
 
 ## What's LEFT for native specifically

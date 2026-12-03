@@ -4,6 +4,8 @@ FROM python:3.11-slim
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# India time: on UTC, a letter dated today looked like the future before 05:30
+ENV TZ=IST-5:30
 
 # Set work directory
 WORKDIR /app

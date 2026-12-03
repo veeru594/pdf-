@@ -38,8 +38,9 @@ Production is kept whole and untouched as a safety net, not as legacy to delete.
   copies (they must stay identical between production and native for a fair A/B).
 - **CREDITS ARE LOW.** Avoid Claude/API calls. Extraction/parsing/scoring audits should
   stay free (pdfplumber + regex + DNS/web scrape). Cap any paid test at ~4 letters.
-- **DO NOT delete any offer-letter PDFs or their HTML/PDF reports**, in either pipeline's
-  folder.
+- **DO NOT delete any offer-letter PDFs** (the source letters), in either pipeline's
+  folder. Generated reports are disposable: native's local `saved_reports/` + `reports/`
+  were cleared 2026-12-02 with the user's OK (live reports live in Supabase).
 - Work **one item at a time** (limit-conscious).
 
 ## What moved (2026-08-19 restructure)
@@ -49,7 +50,7 @@ Previously `app/`, `main.py`, `static/`, `inbox/`, `processed/`, `reports/`,
 at repo root and were shared implicitly with `native/` via a `sys.path` hack into the
 parent directory. They are now fully duplicated: **production/** owns the original
 files (moved, not copied) and **native/** got its own independent copy of `app/` plus
-its own config/deps. `native/main_native.py` and `native/run_native.py` now add only
+its own config/deps. `native/main_native.py` now adds only
 `native/` itself to `sys.path` (not the repo root), so `from app.X import Y` resolves to
 `native/app/`, never `production/app/`. `native/ab_compare.py` moved to repo root (see
 above) since it inherently needs both.

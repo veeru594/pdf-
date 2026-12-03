@@ -67,11 +67,8 @@ The AI never decides the verdict. It cannot raise a red flag on its own. The one
 
 ### What the AI sees
 
-- **The text:** the full letter text, up to 18,000 characters.
-- **Text PDFs:** three page images at reduced resolution, because the words are already in the text:
-  - page 1 (the letterhead);
-  - the salary page;
-  - the signature page.
+- **The text:** the full letter text, up to 60,000 characters.
+- **Text PDFs:** page images at reduced resolution, because the words are already in the text. Every page if there are 4 or fewer; otherwise page 1, the salary page, the two best signature pages and the last page.
 - **Scans and photos:** every page at normal resolution if there are 4 pages or fewer. For 5 or more pages: page 1, page 2, the salary page and the signature page (at most 5).
 - **Always:** one zoomed-in close-up of the signature area. This is the lower part of the last page that has a sign-off, such as "Yours sincerely" or "Authorised Signatory".
 - **Labels:** each image is labelled "Page 3 of 5" and so on, and the AI is told the real page count, so it can't misreport how many pages the letter has.
@@ -189,8 +186,8 @@ The checker tries three ways, in order, and stops at the first that succeeds:
 
 | Way | What counts | What doesn't count |
 |---|---|---|
-| **1. The letter's website** | The site answers, shows at least 2,000 characters of real text, **and that text names this company** | A tiny holding page (e.g. a 1 KB page); a parent group's global site that never names this subsidiary |
-| **2. Wikipedia** | An article whose title matches the company name exactly (ignoring "Pvt", "Ltd", "India" etc.) | A partial or similar title |
+| **1. The letter's website** | The site answers, shows at least 2,000 characters of real text, **and that text names this company** (the short name is enough when it is also the domain, e.g. infinx.com for "Infinx Technology Solutions") | A tiny holding page (e.g. a 1 KB page); a parent group's global site that never names this subsidiary |
+| **2. Wikipedia** | An article whose title matches the company name exactly (ignoring "Pvt", "Ltd", "India" etc.), or the company's short name with a matching official website (VFS Global, vfsglobal.com, for "VFS Global Services Private Limited") | A partial or similar title |
 | **3. A web search (DuckDuckGo)** | The company's full name appears in the results, with at least two results | *This is the weakest of the three: it shows the name exists online, not that the letter is genuine.* |
 
 - **Guessed domains don't count.** The checker also tries guessed domains (company name + ".com", ".in" …). If one exists, it is recorded in the note but **never** counted: a guessed domain proves nothing about this company.
@@ -248,7 +245,7 @@ The letter's phone number and address are compared on our own server; they are n
 | Edit-laundering detected | An online PDF editor was used **and** a date sits alone on a line in the body | "iLovePDF footprint together with page 1: floating date 'April 2026.'" | Content was changed and re-saved, which also wipes the original details | Rules |
 | Fraud language in letter | A phrase from a fixed scam list appears, e.g. "processing fee", "security deposit", "do not contact HR", "valid for 24 hours" | "registration fee, kindly deposit" | Genuine employers don't charge fees or forbid you from checking | Rules |
 | Unfilled template placeholders | Blanks like "[Candidate Name]" or "[Salary]" are still in the text | "[candidate name], [date]" | Typical of mass-produced fake letters | Rules |
-| Joining date before offer date | The joining date is earlier than the offer date | "Joining date is 12 days BEFORE offer date" | Impossible in a real letter | Rules |
+| Joining date long before offer date | The joining date is more than 90 days before the letter's date. Up to 90 days is only a **yellow** flag, because HR often issues the letter after the person has joined | "Joining date is 366 day(s) before the letter's date." | Suggests a changed date or a reused letter | Rules |
 | Offer dated in the future | The offer date is after today | "Offer dated 20 days after 2026-11-23" | Impossible | Rules |
 | Signed content altered after signing | An embedded digital signature's fingerprint no longer matches the file | "content changed after signing" | Proof the signed document was changed | Rules |
 | Company domain in the letter does not exist | The letter's **own email address** uses a domain that does not exist on the internet, **and** the letter does not also print a near-identical, correctly spelled domain (that case is treated as a typo and stays yellow) | "The letter's own email address uses examplejobs.in, and that domain does not exist" | A real company's email domain always exists; nobody could ever have received mail at that address | Rules |
@@ -260,7 +257,6 @@ The letter's phone number and address are compared on our own server; they are n
 |---|---|---|---|---|
 | Offer age: N days | More than 180 days since the offer date (or the joining date, if no offer date is printed) | "Offer age: 245 days, counted from the joining date 2026-03-23" | Old letters are sometimes reused or altered | Rules |
 | Fixed-term contract has ended | The contract end date is before today | "Contract end date 2025-12-31 is before 2026-11-23" | The job in the letter is over | Rules |
-| PDF created after joining date | A Word/HR-system file was created after the joining date (never applied to scans, photos or re-prints) | "PDF created 2026-04-06, 14 days after the joining date 2026-03-23" | It may be a re-issued or re-typed copy | Rules |
 | Name mismatch | Two places in the letter name the candidate with **no name in common**. The places compared are the address block, "Dear …", the declaration ("I, … hereby accept"), an "Employee Name:" field, and an e-sign line. HR, manager and company names are ignored. | 'The address block names "A KUMARI", but the greeting names "B SHARMA"' | A copy-paste error or an edited letter | Rules (if the AI notices it on its own, it's only an info note) |
 | Scanned copy – lower confidence | The file has no real text layer | "Phone-photo scan (scanner app) – text was read by OCR" | Tampering checks are weaker on images | Rules |
 | Amount read from handwriting/photo – verify against the image | An amount is handwritten, or comes from a phone photo | "1 amount(s) read from handwriting or a phone photo" | Handwriting is easy to misread | Rules |
@@ -277,10 +273,12 @@ The letter's phone number and address are compared on our own server; they are n
 | PDF changed after it was signed | Bytes were added after the last digital signature | "Bytes were added after the last signature" | Something changed after signing | Rules |
 | Employment type contradicts the letter's terms | Read as Permanent, but a contract end date is printed | "Read as Permanent, but a contract end date 2026-12-31 is stated" | The terms don't match the type | Rules |
 | Key fields missing | Fewer than 60% of 10 key items are present: company name, address, candidate, role, HR designation, offer date, joining date, salary, logo, signature | "Document only 50% complete – missing: joining date, salary" | Real letters carry these | Rules |
+| No company signatory found | The letter gives no HR name or designation and has no digital signature | "The letter names nobody who signed it for the company" | A genuine offer is issued by someone | Rules |
+| Score below 80 | The pillar total is between 51 and 79 | "Pillar total 72/100" | Only a letter scoring 80 or more can be LEGITIMATE | Rules |
 | Score below 51 | The pillar total is under 51 | "Pillar total 46/100" | Many quality signals are weak at once | Rules |
 | Visual analysis incomplete | A pillar couldn't be judged (see section 3) | "Could not run: some checks" | Part of the letter wasn't assessed | Rules |
 | AI scoring failed | The AI's reply couldn't be read, the AI declined, or the reply was cut off | "AI scoring incomplete: the model declined …" | The scores are fallbacks | Rules |
-| Document processing issue | Part of the file couldn't be processed, or blank-looking text such as "______" was found in the letter. Normal acceptance lines like "Signature: ______", "Date: ______" or "Place: ______" are ignored. | "Placeholder scan: 1 pattern type(s) found across 1 page(s)" | Re-upload a clean copy, or check the blank is meant to be there | Rules |
+| Document processing issue | Part of the file couldn't be processed, or blank-looking text such as "______" was found in the letter. Formatting is ignored: acceptance lines like "Signature: ______ Date: ______", e-mail "Forwarded message" headers, separator lines and dash leaders in salary tables ("Gratuity-----(C)"). Real template text such as "[CANDIDATE NAME]", "&lt;DISPLAY_NAME&gt;", "{{date}}" or "RRRRRR" is always counted. | "Placeholder scan: 1 pattern type(s) found across 1 page(s)" | Re-upload a clean copy, or check the blank is meant to be there | Rules |
 | Salary figure implausible | A figure can't be right for its period | "Annual CTC stated as Rs 12,000 – a monthly-sized amount" | Likely a typo or a misread | AI |
 | Signs of edited text | One filled-in field looks different from the others | "Joining date in a different font from the other filled-in fields" | A single field may have been changed | AI |
 | Signature or stamp looks pasted | Hard edges, a box behind it, a resolution mismatch | "Stamp has a white box behind it" | It may have been added later | AI |
@@ -299,7 +297,8 @@ The letter's phone number and address are compared on our own server; they are n
 | Letter's contact details match the official site | Cross-check found the phone or PIN code | "Found on example.com: phone number, address PIN code" |
 | Official site could not be fetched | Cross-check couldn't load the site | — |
 | No verifiable online presence | The company wasn't found online and its domain doesn't exist | "No online presence for 'Example Traders' – tried: Wikipedia, DuckDuckGo" |
-| Score below 80 | The pillar total is between 51 and 79 | "Pillar total 72/100" |
+| PDF created after joining date | The file was created after the joining date. Info only: about 2 in 3 saved letters with readable dates do this | "PDF created 2026-04-06, 14 days after the joining date" |
+| PDF is older than the offer date | The PDF is dated more than 30 days before the offer. Info only, because HR software that fills an old template does this | "PDF dated 2026-01-06, 311 days before the offer date" |
 | PDF modified after creation | Modified more than a day after created; usually an old template re-saved | "Modified 488 days after creation" |
 | PDF metadata stripped | No author, date or program in the file details | — |
 | No creation date in the PDF | The file has an author or program but no creation or modification date, so its age and edit history can't be checked. An info row only: about 1 in 8 genuine letters (CamScanner and other scanner apps, Oracle and HTML-to-PDF HR systems) have no dates. | "The PDF has no creation or modification date (made with 'intsig.com pdf producer')" |
@@ -321,13 +320,13 @@ The letter's phone number and address are compared on our own server; they are n
 | No red, at least one **yellow** | **MANUAL REVIEW** | REVIEW |
 | No red, no yellow (info rows are fine) | **LEGITIMATE** | APPROVE |
 
-Nothing else decides the label: not the AI's opinion, and not the score directly.
+Nothing else decides the label. The score counts only through the "Score below 80" and "Score below 51" flags.
 
 ### How the score relates to the verdict
 
 - The score is the sum of the 9 pillars, out of 100.
 - A pillar total **under 51** raises the yellow flag "Score below 51", so such a letter is at least MANUAL REVIEW.
-- A total of **51–79** is only an info row. A letter scoring 72 with no yellow or red flags is therefore **LEGITIMATE**. That's deliberate: the score reflects letter quality, not evidence of fraud.
+- A total of **51–79** raises the yellow flag "Score below 80", so **LEGITIMATE always means 80 or more**.
 - **The displayed score is capped to match the label,** so the number never contradicts the verdict:
   - MANUAL REVIEW is shown as at most **79**;
   - SUSPICIOUS is shown as at most **50**.
@@ -443,7 +442,7 @@ The AI is told explicitly that none of these are findings:
 | **Very short gap** | Joining 0–2 days after the offer | Info (common for walk-in or trainee hiring) |
 | **Long gap** | Joining more than 90 days after the offer | Recorded, but not flagged |
 | **Contract ended** | A fixed-term end date before today | Yellow |
-| **PDF created after joining** | The file's creation date is after the joining date | Yellow, but only for files made in Word or an HR system |
+| **PDF created after joining** | The file's creation date is after the joining date | Info only, and only for files made in Word or an HR system |
 | **Old template dates** | The file was modified long after it was created (a reused template) | Info only; the AI is told not to deduct for it |
 | **File creation date in the future** | More than a day ahead of today | Yellow |
 
@@ -484,7 +483,7 @@ The AI is told explicitly that none of these are findings:
 - **The web-search part of the online check is weak.** It shows the company's name exists online, not that the letter is genuine.
 - **The offer date relies on the AI.** No rule can confirm that the date the AI took is the letter's own issue date.
 - **The AI can make reading mistakes.** That's why its amounts and quotes are checked against the letter where possible, and why it can't raise red flags on its own.
-- **Only the first 18,000 characters of text are read by the AI.** That's enough for normal letters, but a very long document's later pages are only partly read.
+- **Only the first 60,000 characters of text are read by the AI.** Only 1 of the 418 saved letters is longer than that.
 
 ---
 
@@ -537,7 +536,7 @@ These four letters were run through the current checks during testing. Names, ph
   - Dates: age counted from the joining date (245 days). The PDF was created 14 days after the joining date.
 - **Flags:**
   - yellow "Name mismatch": 'The address block names "…", but the greeting names "…"';
-  - yellow "PDF created after joining date";
+  - info "PDF created after joining date";
   - yellow "Offer age: 245 days".
 - **Verdict: MANUAL REVIEW, 79/100.** The text matched another letter from the same company almost word for word. It looks built by editing that letter: either an HR copy-paste error or a forgery. Both need a call to HR.
 

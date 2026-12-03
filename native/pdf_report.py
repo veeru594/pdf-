@@ -27,6 +27,10 @@ def _e(v) -> str:
     return _html.escape(str(v)) if v not in (None, "") else "—"
 
 
+def _money(v) -> str:
+    return f"Rs {v:,.0f}" if isinstance(v, (int, float)) else _e(v)
+
+
 def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
     r = result
     vcol = _VCOLOR.get(r.verdict_color, "#9a6700")
@@ -70,7 +74,7 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
   .foot {{ color:#8c959f; font-size:7.5pt; margin-top:14pt; border-top:1px solid #d0d7de; padding-top:5pt; }}
 </style></head><body>
   <h1>OfferVerify — Report</h1>
-  <div class="sub">{_e(source_name)} &nbsp;·&nbsp; generated {datetime.now(IST):%Y-%m-%d %H:%M} IST &nbsp;·&nbsp; native engine (regex-free)</div>
+  <div class="sub">{_e(source_name)} &nbsp;·&nbsp; generated {datetime.now(IST):%Y-%m-%d %H:%M} IST</div>
 
   <table><tr>
     <td width="38%"><span class="score">{r.overall_score}</span><span class="denom">/100</span></td>
@@ -92,7 +96,7 @@ def build_pdf(result: AnalysisResult, source_name: str) -> bytes:
     <tr><td class="k">Domain</td><td>{_e(ls.get('company_domain'))}</td><td class="k">Candidate</td><td>{_e(ls.get('candidate_name'))}</td></tr>
     <tr><td class="k">Role</td><td>{_e(ls.get('job_title'))}</td><td class="k">Employment</td><td>{_e(ls.get('employment_type'))}</td></tr>
     <tr><td class="k">Offer date</td><td>{_e(ls.get('offer_date'))}</td><td class="k">Joining date</td><td>{_e(ls.get('joining_date'))}</td></tr>
-    <tr><td class="k">CTC (annual)</td><td>{_e(ls.get('ctc_annual'))}</td><td class="k">HR</td><td>{_e(ls.get('hr_name'))} / {_e(ls.get('hr_designation'))}</td></tr>
+    <tr><td class="k">CTC (annual)</td><td>{_money(ls.get('ctc_annual'))}</td><td class="k">HR</td><td>{_e(ls.get('hr_name'))} / {_e(ls.get('hr_designation'))}</td></tr>
   </table>
 
 

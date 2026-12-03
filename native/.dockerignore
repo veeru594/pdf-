@@ -22,10 +22,6 @@ schedule_config.json
 .dockerignore
 Dockerfile
 
-# Dev/test tooling - not used by the running server
-test_core.py
-run_native.py
-run_fixtures.py
-fixtures/
+# Docs - not used by the running server
 docs/
-supabase_schema.sql
+test_basics.py
