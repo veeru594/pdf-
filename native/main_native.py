@@ -235,7 +235,7 @@ async def analyze(file: UploadFile = File(...)):
 # ponytail: memory + local disk; on Render the disk is wiped on redeploy, which is fine.
 CACHE_DIR = HERE / "reports" / "result_cache"     # git-ignored (reports/)
 _MEM: dict = {}
-_CACHE_VERSION = "2026-12-03.3"   # bump when scoring/report logic changes so old results are not served
+_CACHE_VERSION = "2026-12-04.1"   # bump when scoring/report logic changes so old results are not served
 
 
 def _cache_key(data: bytes) -> str:

@@ -40,7 +40,7 @@ Wikipedia presence check: Wikimedia 429s the fake-Chrome UA, so `_WIKI_HEADERS` 
 via Wikidata's official website; a blocked lookup is an error, not "not found". `_official_domain` still uses the old UA
 (fixing it would switch on more yellow contact flags).
 
-**No login (user's decision, 2026-12-03):** anyone with the link can see past checks and upload letters. PDF reports are
+**No login (user's decision, 2026-12-03; confirmed 2026-12-04: internal tool, don't suggest a password again):** anyone with the link can see past checks and upload letters. PDF reports are
 served via `/report/<id>.pdf`, so the Supabase `reports` bucket can be private. Site suspended by the user on 2026-12-03.
 Also: joining up to 90 days before the letter date is yellow, not red; PDF_CREATED_AFTER_JOINING is info; server runs on
 India time (Dockerfile TZ); all PyMuPDF work runs on one thread. Free regression test: `python test_basics.py`.
@@ -50,6 +50,9 @@ Name check: only names after "To", after Mr/Ms, or (if the AI also reports a mis
 
 Online check (2026-12-03): the letter's own site, Wikipedia, Wikidata (official website), DuckDuckGo (blocked). A site that
 blocks robots or needs JavaScript counts only if the address is exactly the company's name, has a mail server and is not parked.
+
+**2026-12-04:** salary check no longer adds a "Total" line on top of its parts; `_possible_site` shows (never scores) a website that
+names the company when the letter prints none; NO_ONLINE_PRESENCE is yellow (user's decision), even if the domain exists; the page moves between screens with the View Transitions API (`melt`, `together`).
 
 **Open:** Geeta letter 2026-11-30: model reply was unparseable JSON, cause unknown; F7 false DATES_INCONSISTENT (e-sign before effective date is normal);
 end-to-end
@@ -215,7 +218,7 @@ Latest on `main` = the 2026-12-03 UI rebuild (site suspended by the user, so not
    - Online pillar gives the full +7 for a weak DNS-guess hit; Wikipedia substring match.
    - Only APPROVE is synced to the verdict; Claude's REJECT/REVIEW passes through.
    - Prompt infers employment_type (Permanent) and doesn't say monthly vs annual salary.
-   - Red phrases like "bank account number" may hit genuine letters (unmeasured —
+   - Red phrases like "provide bank details" may hit genuine letters (unmeasured —
      free corpus count possible).
 3. **Extend the A/B beyond 4 letters** (and rebuild root `ab_compare.py`, which is
    missing — deleted in `6b1d318`, never re-added at root).

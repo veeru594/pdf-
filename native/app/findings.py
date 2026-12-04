@@ -11,6 +11,7 @@ last from the final findings (narrative). Each code is reported at most once.
 """
 import re
 from datetime import datetime
+from textwrap import shorten
 from typing import Optional
 
 from app.config import settings
@@ -31,7 +32,7 @@ CODES = {
     "PDF_CREATED_AFTER_JOINING":  ("info",   "File made after the joining date", "code"),
     "SCAN_LOW_CONFIDENCE":        ("yellow", "Scanned copy, so fewer checks", "code"),
     "VISUAL_UNVERIFIED":          ("yellow", "Some visual checks didn't run", "code"),
-    "NO_ONLINE_PRESENCE":         ("info",   "Company not found online", "code"),
+    "NO_ONLINE_PRESENCE":         ("yellow", "Company not found online", "code"),
     "DESIGN_TOOL_METADATA":       ("yellow", "Made with design software", "code"),
     "META_FUTURE_CREATION":       ("yellow", "File date is in the future", "code"),
     "META_SPECIMEN_MARKER":       ("yellow", "File says it is a sample", "code"),
@@ -324,9 +325,11 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
         out.append(_f("VISUAL_UNVERIFIED", "Could not run: " + (", ".join(
             k.replace("_", " ") for k in ("image_tampering", "signature_tampering")
             if getattr(analysis, f"{k}_score", None) is None) or "some checks") + " - conservative scores applied."))
-    if (company_online.checked and not company_online.found and not dns.dns_valid
-            and not dns.lookup_error):
-        out.append(_f("NO_ONLINE_PRESENCE", f"{company_online.note or 'Company domain and web search both failed.'}"))
+    if company_online.checked and not company_online.found and not dns.lookup_error:   # a live domain alone isn't a company
+        site = company_online.possible_site
+        out.append(_f("NO_ONLINE_PRESENCE", f"{site} shows the same name. The letter doesn't print a website, so check "
+                      "that it is the same company.", title="Possible company website found") if site else
+                   _f("NO_ONLINE_PRESENCE", f"{company_online.note or 'Company domain and web search both failed.'}"))
     if dns.domain and not dns.dns_valid and not dns.lookup_error:   # a DNS timeout is not "does not exist"
         if claimed_domain_is_fake(dns.domain, raw.full_text, fields):
             out.append(_f("DOMAIN_FAKE", f"The letter's own email address uses {dns.domain}, and that domain "
@@ -426,7 +429,7 @@ def collect_findings(*, fields, raw, analysis, dns, company_online, date_logic, 
         if lf.code == "SMALL_ISSUE":           # “youcan” - two words run together
             m = re.match(r"\s*[“\"](.+?)[”\"]\s*[-–—:]*\s*(.+)", lf.detail, re.S)
             out.append(_f("SMALL_ISSUE", f"“{m[1]}”" if m else lf.detail, source="llm",
-                          title=(m[2][:1].upper() + m[2][1:90]).rstrip(" .") if m else None))
+                          title=shorten((m[2][:1].upper() + m[2][1:]).rstrip(" ."), 90, placeholder="...") if m else None))
             continue
         code = lf.code if lf.code in LLM_CODES else "OTHER"
         if code == "OTHER" and _OWNED_TOPIC.search(f"{lf.title} {lf.detail}"):

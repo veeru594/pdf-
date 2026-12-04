@@ -6,10 +6,8 @@ Online presence uses a layered approach (highest → lowest confidence):
      A live HTTPS site with real content is the strongest possible signal.
   2. Wikipedia REST API    — clean JSON, no bot-blocking. High-quality positive.
   3. DuckDuckGo HTML       — friendlier to bots than Google.
-  4. Bing search fallback  — secondary search engine.
-  5. DNS domain guessing   — last resort for companies whose email domain is
-                             generic (gmail.com, etc.) and we couldn't pin down
-                             their official site.
+  4. Likely web addresses  — only when the letter prints none. A site that names the
+                             company is shown for a person to check, never scored.
 """
 import re
 import requests
@@ -154,6 +152,7 @@ def _presence(
 
     company_name = company_name.strip() if company_name else None
     attempted = []
+    possible = ""
     errors = []          # real methods that hit a network/system error
     verify_attempts = 0  # count of REAL verification methods that ran (excludes DNS-guess)
 
@@ -200,13 +199,13 @@ def _presence(
         # ── METHOD 5: DNS domain guessing (last resort, heuristic) ──
         # A guess miss tells us nothing about the real company, so it does NOT
         # count toward verify_attempts / the "did we genuinely check" decision.
-        result = _try_dns_guess(company_name)
-        if result and settings.findings_v2 and settings.stage_c:
-            # Stage C: a GUESSED domain resolving proves nothing about this company — never "found".
-            attempted.append(f"DNS-guess ({result.note}; not counted)")
-        elif result:
-            return result
+        # Stage C: a guess is never "found"; a site that names the company is only shown for a person to check.
+        if settings.findings_v2 and settings.stage_c:
+            possible = "" if domain else _possible_site(company_name)
         else:
+            result = _try_dns_guess(company_name)
+            if result:
+                return result
             attempted.append("DNS-guess")
 
     # ── Decide: did we genuinely check, or were we blocked by errors? ──
@@ -224,7 +223,7 @@ def _presence(
         )
     else:
         note = f"No online presence for '{label}' — tried: {', '.join(attempted) or 'nothing'}"
-    return CompanyOnlineResult(found=False, score=0, checked=checked, note=note)
+    return CompanyOnlineResult(found=False, score=0, checked=checked, note=note, possible_site=possible)
 
 
 # ── Method implementations ───────────────────────────────────────
@@ -315,7 +314,7 @@ def _try_direct_website(domain: str, errors: list, company_name: Optional[str] =
                     found=True,
                     score=7,
                     checked=True,
-                    note=f"Live website at {url} (HTTP 200, {len(r.text)//1024} KB)"
+                    note=f"Live website at {bare}"
                 )
         except requests.exceptions.SSLError:
             reached = True   # server answered the TLS handshake — it exists
@@ -500,6 +499,34 @@ def _try_dns_guess(company_name: str) -> Optional[CompanyOnlineResult]:
     return None
 
 
+def _names_company(html: str, company_name: str, domain: str) -> bool:
+    """Does a guessed site carry this company's name? Its brand word is there by construction, so the page must
+    say more: "Acmeworx Technologies" on acmeworx.com, or the name with Pvt/Private/Ltd/Limited/LLP."""
+    from html import unescape
+    text = " ".join(unescape(re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", html or "")).split())
+    words = _words(_LEGAL.sub(" ", company_name))
+    if not words or _FOR_SALE.search(text[:800]) or not (domain.endswith(".in") or re.search(r"\+91|\bIndia\b", text)):
+        return False
+    name = r"\b" + r"\W*".join(words)
+    if "".join(words) == _brand(domain):
+        name += r"\W*(?:india\W*)?(?:pvt|private|ltd|limited|llp)"
+    return bool(re.search(name + r"\b", text, re.I))
+
+
+def _possible_site(company_name: str) -> str:
+    """The letter prints no website: try the likely addresses and return one that names the company, or ""."""
+    from concurrent.futures import ThreadPoolExecutor
+    words = _words(_LEGAL.sub(" ", company_name))
+    core = list(words)
+    while len(core) > 1 and core[-1] in _GENERIC_TAIL:
+        core.pop()
+    sites = [f"{b}.{tld}" for b in dict.fromkeys(("".join(core), "".join(words))) if len(b) >= 4
+             for tld in ("com", "in", "co.in")]
+    with ThreadPoolExecutor(6) as ex:
+        hits = list(ex.map(lambda d: _public_host(d) and _names_company(_site_text(d) or "", company_name, d), sites))
+    return next((d for d, ok in zip(sites, hits) if ok), "")
+
+
 # ── Stage C: official site (found independently) vs the letter's contacts ──────
 # The letter's phone/address are compared LOCALLY and never sent anywhere; only the
 # company name goes to Wikidata / DuckDuckGo (as the presence check above already does).
@@ -570,8 +597,8 @@ def _site_text(domain: str) -> Optional[str]:
                 continue
         return ""
 
-    with ThreadPoolExecutor(4) as ex:
-        text = " ".join(ex.map(page, ("", "/contact", "/contact-us", "/contactus")))
+    with ThreadPoolExecutor(6) as ex:
+        text = " ".join(ex.map(page, ("", "/contact", "/contact-us", "/contactus", "/about", "/about-us")))
     return text.strip() or None
 
 

@@ -445,6 +445,8 @@ body {{
 
   {risk_html}
 
+  <p class="br-reason" style="text-align:center">This is an automated risk assessment, not proof or a hiring decision. Verify flagged items with the company before acting.</p>
+
   <!-- Footer -->
   <div class="results-footer">
     <span>⏱ {_e(proc_time)}</span>

@@ -76,7 +76,6 @@ class Settings(BaseSettings):
         "training fee",
         "medical fee to be paid",
         "provide bank details",
-        "bank account number",
 
         # ── CONFIDENTIALITY ABUSE ──
         "do not share this letter",

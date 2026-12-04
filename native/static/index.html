@@ -70,23 +70,39 @@
        box-shadow:0 8px 20px -8px #5b50f0aa;transition:.15s;display:inline-flex;align-items:center;gap:9px;text-decoration:none}
   #start .btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px -8px #5b50f0aa}
   #start .btn:disabled{opacity:.4;cursor:default;box-shadow:none}
-  #start .btn.ghost{background:#f1f2f7;color:var(--ink);box-shadow:none}
 
   /* the cutting mat */
   #work{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:32px;align-items:start}
-  #mat{position:relative;min-height:min(78vh,760px);padding:clamp(16px,4vw,48px);border-radius:8px;overflow:hidden;background-color:var(--mat);
+  #mat{--pad:clamp(16px,4vw,48px);position:relative;min-height:min(78vh,760px);padding:var(--pad);border-radius:8px;overflow:hidden;background-color:var(--mat);
     background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);background-size:40px 40px}
   #input{position:absolute;opacity:0;width:1px;height:1px}
   #pages{display:grid;gap:24px;max-width:760px;margin:0 auto}
   .page{position:relative;background:#fff;box-shadow:0 18px 40px #00000059}
   .page img{display:block;width:100%}
-  .page.settle{animation:settle .7s cubic-bezier(.2,.8,.2,1)}
-  @keyframes settle{from{transform:scale(.94);opacity:0}}
+  /* one movement: the upload card becomes the letter, its pieces lift off and return, the letter grows into the result */
+  #start .card,.page[data-page="0"]{view-transition-name:letter}
+  body:is([data-view=checking],[data-view=result]) #mat{view-transition-name:mat;view-transition-group:contain}
+  ::view-transition-group-children(mat){overflow:clip}
+  ::view-transition-group(*){animation-duration:.65s;animation-timing-function:cubic-bezier(.5,0,.2,1)}
+  ::view-transition-old(root){animation-duration:.22s}
+  ::view-transition-new(root){animation-duration:.4s;animation-delay:.22s;animation-fill-mode:both}   /* old words leave before new ones arrive */
+  ::view-transition-group(letter){box-shadow:0 18px 40px #00000059}
+  ::view-transition-old(letter),::view-transition-new(letter){height:100%;object-fit:cover;object-position:top;overflow:clip;mix-blend-mode:normal}
+  ::view-transition-old(letter){animation:none}
+  ::view-transition-new(letter){animation:appear .25s both}
+  @keyframes appear{from{opacity:0}}
+  #pages{transition:opacity .5s}
+  body[data-view=checking] #pages{position:absolute;inset:var(--pad) var(--pad) auto;opacity:0;pointer-events:none}
+  body[data-view=checking] #mat.whole #pages{opacity:1;transition:opacity .4s .45s}
+  #mat.whole .piece{transition:transform 1s cubic-bezier(.5,0,.2,1),opacity .3s}
+  #mat.whole .crop{rotate:none;box-shadow:none;outline-color:transparent}
+  #mat.whole figcaption{opacity:0}
+  #mat.still *{transition:none!important}
   #pieces{display:grid;grid-template-columns:1fr 1fr;gap:38px 26px;padding-top:22px}
-  .piece{position:relative;margin:0;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
-  .piece figcaption{position:absolute;left:0;bottom:calc(100% + 5px);color:#fff;font-size:14px;line-height:1.3;font-weight:600;white-space:nowrap}
+  .piece{position:relative;margin:0;transform-origin:0 0;transition:transform 1s cubic-bezier(.5,0,.2,1),opacity .5s .5s}
+  .piece figcaption{position:absolute;left:0;bottom:calc(100% + 5px);color:#fff;font-size:14px;line-height:1.3;font-weight:600;white-space:nowrap;transition:opacity .5s .4s}
   .piece:nth-child(3n+1) .crop{rotate:-.8deg}.piece:nth-child(3n) .crop{rotate:.9deg}
-  .crop{position:relative;overflow:hidden;background:#fff;outline:3px solid transparent;box-shadow:0 6px 16px #00000066;transition:outline-color .3s}
+  .crop{position:relative;overflow:hidden;background:#fff;outline:3px solid transparent;box-shadow:0 6px 16px #00000066;transition:outline-color .3s,rotate 1s,box-shadow .6s}
   .crop img{position:absolute;max-width:none}
   .piece.ok .crop{outline-color:#7cc7ff}.piece.warn .crop{outline-color:var(--yellow)}.piece.bad .crop{outline-color:#ff8a78}
   .piece.scan .crop{outline-color:#fff}
@@ -157,6 +173,8 @@
     #side{position:static;max-height:none;overflow:visible;padding:0}
     body[data-view=result] #side{order:-1}
     #mat{min-height:0}.onlysmall{display:inline-flex}
+    body[data-view=checking] #mat{display:grid}   /* letter and pieces share one space, so the list below doesn't jump */
+    body[data-view=checking] #mat>*{grid-area:1/1;position:static;width:100%;align-content:start}
   }
   @media(max-width:560px){#fname{display:none}.brand{flex:1;text-align:left;font-size:20px}header{gap:8px}header .btn{padding:0 12px}.mark .pin{--d:18px;font-size:11px}#pieces{gap:34px 14px}.piece figcaption{font-size:12px}}
   /* desktop: everything fits the window; only the letter and the list scroll, each on its own */
@@ -165,14 +183,14 @@
     .wrap{display:flex;flex-direction:column;height:100dvh;max-width:1640px;padding-top:12px;padding-bottom:16px}
     header{flex:none;margin-bottom:12px}
     #work{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
-    #mat{min-height:0;overflow:auto;padding:28px;background-attachment:local;scrollbar-width:thin;scrollbar-color:#ffffff73 transparent}
+    #mat{--pad:28px;min-height:0;overflow:auto;background-attachment:local;scrollbar-width:thin;scrollbar-color:#ffffff73 transparent}
     #side{position:static;max-height:none;align-content:start;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
     #past{flex:1;min-height:0;width:100%;overflow:auto;scrollbar-width:thin;padding:4px}
     h1{font-size:clamp(30px,5.4vh,46px)}
-    body[data-view=ready] .page{width:fit-content;margin:0 auto}
-    body[data-view=ready] .page img{width:auto;max-width:100%;max-height:calc(100dvh - 148px)}
+    body:is([data-view=ready],[data-view=checking]) .page{width:fit-content;margin:0 auto}
+    body:is([data-view=ready],[data-view=checking]) .page img{width:auto;max-width:100%;max-height:calc(100dvh - 148px)}
     #pieces{grid-template-columns:repeat(3,1fr);gap:40px 22px;min-height:100%;align-content:space-evenly}
-    body[data-view=checking] .row{min-height:0;padding:7px 4px}
+    body:is([data-view=ready],[data-view=checking]) .row{min-height:0;padding:7px 4px}
   }
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -254,11 +272,19 @@ function show(name) {
   document.body.dataset.view = name;
   $("work").hidden = name === "past"; $("past").hidden = name !== "past";
   $("start").hidden = name !== "home"; $("app").hidden = name === "home";
-  $("pages").hidden = !["ready", "result"].includes(name);
+  $("pages").hidden = !["ready", "checking", "result"].includes(name);
   $("pieces").hidden = name !== "checking";
   $("again").hidden = !["ready", "result", "past"].includes(name);
   $("showPast").hidden = name === "past" || name === "checking";
-  $("mat").scrollTop = 0;
+  $("mat").classList.remove("whole"); $("mat").scrollTop = 0;
+}
+
+// Change the screen smoothly (plain change if the browser can't, or the person prefers no motion).
+async function melt(change) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion:reduce)").matches) return change();
+  const t = document.startViewTransition(change);
+  t.ready.catch(() => {});               // skipped, for example in a background tab: the change still happens
+  await t.finished;
 }
 
 function home(message = "") {
@@ -292,10 +318,11 @@ async function send() {
   if (me !== run) return;
   if (problem) return home(problem);
   view = v; $("fname").textContent = file.name;
-  drawPages([view.pages[0]]); show("ready");
-  $("side").innerHTML = `<div class="stack"><h1>Examining the letter</h1></div>`;
-  await document.querySelector(".page img").decode().catch(() => {});
-  await wait(900);                       // let people see their letter whole before it is cut
+  await melt(() => {
+    drawPages([view.pages[0]]); show("ready"); examining();
+    $("again").hidden = $("showPast").hidden = true;
+  });
+  await wait(500);                       // let people see their letter whole before it is cut
   if (me === run) check();
 }
 
@@ -312,39 +339,49 @@ function ready(message = "") {
 
 function drawPages(pages, marks = () => "") {
   $("pages").innerHTML = pages.map((p, i) =>
-    `<div class="page settle" data-page="${i}"><img src="${p.src}" alt="Page ${i + 1} of the letter">${marks(i)}</div>`).join("");
+    `<div class="page" data-page="${i}"><img decoding="sync" src="${p.src}" alt="Page ${i + 1} of the letter">${marks(i)}</div>`).join("");
 }
 
 // ── 2. it is cut into its nine pieces while the checks run ──
 function cut() {
-  const from = document.querySelector(".page").getBoundingClientRect();
   $("pieces").innerHTML = CHECKS.map(([key, name]) => {
     const b = view.pieces[key], p = view.pages[b.page], pct = n => (n * 100).toFixed(2) + "%";
     return `<figure class="piece" id="p-${key}"><figcaption>${name}</figcaption>
       <div class="crop" style="aspect-ratio:${(b.w * p.ratio / b.h).toFixed(3)}">
-      <img src="${p.src}" alt="" style="width:${pct(1 / b.w)};left:${pct(-b.x / b.w)};top:${pct(-b.y / b.h)}"></div></figure>`;
+      <img decoding="sync" src="${p.src}" alt="" style="width:${pct(1 / b.w)};left:${pct(-b.x / b.w)};top:${pct(-b.y / b.h)}"></div></figure>`;
   }).join("");
-  show("checking");
-  // start each piece where it sits on the page, then let it slide to its own place
-  const figs = [...document.querySelectorAll(".piece")];
-  const to = figs.map(f => f.getBoundingClientRect());
+  $("pieces").style.visibility = "";
+  $("mat").classList.add("still");
+  show("checking"); together();
+  $("pieces").offsetWidth;               // start as the whole letter, then let the pieces lift off
+  $("mat").classList.remove("still", "whole");
+  document.querySelectorAll(".piece").forEach(f => f.style.transform = f.style.opacity = "");
+}
+
+// Every piece goes to its own place on page 1. Pieces from later pages fade instead.
+function together() {
+  const page = document.querySelector(".page").getBoundingClientRect(), figs = [...document.querySelectorAll(".piece")];
+  const at = figs.map(f => f.getBoundingClientRect());
   figs.forEach((f, i) => {
     const b = view.pieces[CHECKS[i][0]];
-    f.style.transition = "none"; f.style.transformOrigin = "0 0";
-    f.style.transform = `translate(${from.left + b.x * from.width - to[i].left}px,${from.top + b.y * from.height - to[i].top}px) scale(${b.w * from.width / to[i].width})`;
+    if (b.page) f.style.opacity = 0;
+    else f.style.transform = `translate(${page.left + b.x * page.width - at[i].left}px,${page.top + b.y * page.height - at[i].top}px) scale(${b.w * page.width / at[i].width})`;
   });
-  $("pieces").offsetWidth;   // apply the start position before animating
-  figs.forEach(f => { f.style.transition = ""; f.style.transform = ""; });
+  $("mat").classList.add("whole");
+}
+
+function examining() {
+  $("side").innerHTML = `<div><h1 id="now">Examining the letter</h1><ul class="list">${CHECKS.map(([key, name, did]) =>
+    `<li class="row"><span class="t"><strong>${name}</strong><small>${did}</small></span><span class="state s-wait" id="s-${key}">Checking</span></li>`).join("")}</ul></div>`;
 }
 
 async function check() {
   const me = ++run;
   cut();
-  $("side").innerHTML = `<div><h1 id="now">Examining the letter</h1><ul class="list">${CHECKS.map(([key, name, did]) =>
-    `<li class="row"><span class="t"><strong>${name}</strong><small>${did}</small></span><span class="state s-wait" id="s-${key}">Checking</span></li>`).join("")}</ul></div>`;
+  if (!$("now")) examining();
   let i = 0;
   const scan = () => { document.querySelector(".piece.scan")?.classList.remove("scan"); $("p-" + CHECKS[i++ % 9][0])?.classList.add("scan"); };
-  const first = setTimeout(scan, 900), timer = setInterval(scan, 1500);
+  const first = setTimeout(scan, 1200), timer = setInterval(scan, 1500);
   const stop = () => { clearTimeout(first); clearInterval(timer); document.querySelector(".piece.scan")?.classList.remove("scan"); };
   let d;
   try { [d] = await Promise.all([post("/analyze"), wait(2500)]); }
@@ -367,7 +404,12 @@ async function check() {
     if (me !== run) return;
   }
   await wait(900);
-  if (me === run) finish();
+  if (me !== run) return;
+  together();
+  await wait(1050);
+  if (me !== run) return;
+  $("pieces").style.visibility = "hidden";   // the whole letter is showing again
+  melt(finish);
 }
 
 // Problems with the file itself: which line of the "File details" slip they belong to

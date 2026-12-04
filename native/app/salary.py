@@ -160,7 +160,17 @@ def _c2(rows):
 
 def _period_checks(g: list, p: str) -> dict:
     cat = lambda c: [r for r in g if r["category"] == c]
-    earn, ded, emp, ben, var = cat("earning"), cat("deduction"), cat("employer_contribution"), cat("benefit"), cat("variable")
+
+    def parts(c):
+        """Rows to add up, without "Total employer contributions 488": the model may give a total
+        line the same category as its parts, and counting both is a false mismatch."""
+        rows = cat(c)
+        out = [r for r in rows if not (re.search(r"\btotal\b", str(r["label"]), re.I) and r["value"] is not None
+                                       and abs(sum(o["value"] or 0 for o in rows if o is not r
+                                                   and not re.search(r"\btotal\b", str(o["label"]), re.I)) - r["value"]) <= _tol(len(rows), r["value"]))]
+        return out or rows
+
+    earn, ded, emp, ben, var = (parts(c) for c in ("earning", "deduction", "employer_contribution", "benefit", "variable"))
     gross_t, ded_t, net, ctc = cat("gross_total"), cat("deduction_total"), cat("net"), cat("ctc")
     # The model may label "Sub Total (A)" as subtotal: a subtotal in the SAME section as the
     # earnings (deductions) is their total.
@@ -197,7 +207,8 @@ def _period_checks(g: list, p: str) -> dict:
         if any(r["status"] != "confirmed" for r in used):
             out["C6"] = _res("unconfirmed", f"{p} CTC: uses unconfirmed amounts")
         elif bad:
-            out["C6"] = _res("fail", f"{p} components = {fixed:,.2f} (with variable {with_var:,.2f}), printed CTC {bad[0]['value']:,.2f}")
+            out["C6"] = _res("fail", f"The {p} parts add up to {fixed:,.0f}" + (f" ({with_var:,.0f} with variable pay)" if var else "")
+                             + f", but the letter says the CTC is {bad[0]['value']:,.0f}")
         else:
             out["C6"] = _res("pass", f"{p} CTC reconciles")
     else:

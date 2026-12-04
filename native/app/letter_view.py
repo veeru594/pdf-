@@ -52,6 +52,7 @@ ADVICE = {
     "ESIGN_DIGEST_MISMATCH": ("signature_tampering", "The letter was changed after it was digitally signed.", ASK),
     "ESIGN_CHANGED_AFTER_SIGNING": ("signature_tampering", "Something was added after the digital signature.", ORIGINAL),
     "ISSUER_MISMATCH": ("company_details", "The letter names more than one company.", ASK),
+    "NO_ONLINE_PRESENCE": (None, "We couldn't confirm that this company exists. Small companies are often missing online.", ASK),
     "DOMAIN_FAKE": ("company_online", "A real company can receive email at its own address.", "Don't reply to this address. " + ASK),
     "DOMAIN_NO_DNS": ("company_online", "It may be a typing mistake, or a made-up address.", ASK),
     "DOMAIN_NOT_OFFICIAL": ("company_online", "Fake letters often use an address that looks like the real one.", ASK),

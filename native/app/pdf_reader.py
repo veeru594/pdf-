@@ -677,11 +677,16 @@ def deduplicate_footers(full_text: str, min_repeats: int = 4) -> tuple[str, list
 
 # ── RED PHRASE SCAN ─────────────────────────────────────────────
 
+# "We never charge any processing fee" is an honest warning. "If you do not pay the processing fee" is not.
+_HONEST_WARNING = re.compile(r"(?:\b(?:never|not)\b|n['’]t\b)(?:(?!\b(?:only|just|but|except|unless)\b)[^.;!?]){0,60}?"
+                             r"\b(?:charg|ask|collect|demand)\w*(?:(?!\b(?:only|just|but|except|unless)\b)[^.;!?]){0,80}$")
+
+
 def _scan_red_phrases(text: str) -> list[str]:
-    if not text:
-        return []
-    text_lower = text.lower()
-    return [phrase for phrase in settings.red_phrases if phrase.lower() in text_lower]
+    low = (text or "").lower()
+    return [p for p in settings.red_phrases
+            if any(not _HONEST_WARNING.search(low[max(0, m.start() - 200):m.start()])
+                   for m in re.finditer(re.escape(p.lower()), low))]
 
 
 # ── HELPERS ─────────────────────────────────────────────────────

@@ -191,11 +191,11 @@ The checker tries three ways, in order, and stops at the first that succeeds:
 | **Wikidata** | A known company whose official website is the letter's own web address, or carries this company's name | A company with a different name and website |
 | **3. A web search (DuckDuckGo)** | The company's full name appears in the results, with at least two results | *This is the weakest of the three: it shows the name exists online, not that the letter is genuine.* |
 
-- **Guessed domains don't count.** The checker also tries guessed domains (company name + ".com", ".in" …). If one exists, it is recorded in the note but **never** counted: a guessed domain proves nothing about this company.
+- **Guessed domains don't count.** If the letter prints no website, the checker tries likely ones (company name + ".com", ".in" …). One that names the company is shown as "Possible company website found", but **never** earns points.
 - **Total:** at most 4 + 7 = 11.
 - **If every lookup fails because of network errors,** the pillar gets half marks (5.5) and is marked unverified. That is not counted as "not found", and no "domain does not exist" flag is raised.
 - **A domain that does not exist** costs the 4 points above. On top of that, if the letter's own email address uses it, a **red** flag is raised (section 4), because no real company sends mail from a domain that does not exist. If it only appears as a website, or next to a correctly spelled version, it is a **yellow** flag (a likely typo).
-- **If the company is genuinely not found,** an *info* note "Company not found online" is shown. It never affects the verdict on its own.
+- **If the company is genuinely not found,** a *yellow* flag "Company not found online" is raised, so the letter goes to MANUAL REVIEW, even if its web address exists. Genuine small companies need a person to confirm them.
 
 **Why the letter's own website is never trusted alone:** a fraudster can register a look-alike domain (e.g. `examplegroup-careers.com`) and put up a page. That is why:
 - the website must actually name the company to earn points; and
@@ -274,6 +274,7 @@ The letter's phone number and address are compared on our own server; they are n
 | Added to after it was digitally signed | Bytes were added after the last digital signature | "Bytes were added after the last signature" | Something changed after signing | Rules |
 | Job type doesn't match the terms | Read as Permanent, but a contract end date is printed | "Read as Permanent, but a contract end date 2026-12-31 is stated" | The terms don't match the type | Rules |
 | Important details missing | Fewer than 60% of 10 key items are present: company name, address, candidate, role, HR designation, offer date, joining date, salary, logo, signature | "Document only 50% complete – missing: joining date, salary" | Real letters carry these | Rules |
+| Company not found online | No lookup could confirm the company, even if its web address exists | "No online presence for 'Example Traders' – tried: Wikipedia, DuckDuckGo" | A made-up company can't be found either | Rules |
 | No company signatory found | The letter gives no HR name or designation and has no digital signature | "The letter names nobody who signed it for the company" | A genuine offer is issued by someone | Rules |
 | Score below 80 | The pillar total is between 51 and 79 | "Pillar total 72/100" | Only a letter scoring 80 or more can be LEGITIMATE | Rules |
 | Score below 51 | The pillar total is under 51 | "Pillar total 46/100" | Many quality signals are weak at once | Rules |
@@ -297,7 +298,6 @@ The letter's phone number and address are compared on our own server; they are n
 | E-sign shown as image only – not verifiable | The page shows an e-sign box, but nothing is embedded in the file | "Digital-signature box on page 4; no signature embedded" |
 | Letter's contact details match the official site | Cross-check found the phone or PIN code | "Found on example.com: phone number, address PIN code" |
 | Official site could not be fetched | Cross-check couldn't load the site | — |
-| Company not found online | The company wasn't found online and its domain doesn't exist | "No online presence for 'Example Traders' – tried: Wikipedia, DuckDuckGo" |
 | File made after the joining date | The file was created after the joining date. Info only: about 2 in 3 saved letters with readable dates do this | "PDF created 2026-04-06, 14 days after the joining date" |
 | PDF is older than the offer date | The PDF is dated more than 30 days before the offer. Info only, because HR software that fills an old template does this | "PDF dated 2026-01-06, 311 days before the offer date" |
 | File changed after it was made | Modified more than a day after created; usually an old template re-saved | "Modified 488 days after creation" |
@@ -480,7 +480,7 @@ The AI is told explicitly that none of these are findings:
 - **It can't read handwriting reliably.** That's why handwritten amounts are never treated as confirmed.
 - **It can't call HR or the company,** and it doesn't query the government company register (MCA21) or the GST portal.
 - **It can't catch a perfect copy** of a real company's letter that changes only the candidate's name and believable details.
-- **Some scam phrases can appear in genuine letters.** The fixed scam-phrase list includes generic phrases such as "bank account number" and "keep this offer confidential". A genuine letter that asks for a bank account number for salary credit would be flagged red. *How often this happens on genuine letters has not been measured.*
+- **Some scam phrases can appear in genuine letters.** The fixed scam-phrase list includes generic phrases such as "security deposit" and "keep this offer confidential". A genuine letter that asks for a bank account number for salary credit would be flagged red. *How often this happens on genuine letters has not been measured.*
 - **The web-search part of the online check is weak.** It shows the company's name exists online, not that the letter is genuine.
 - **The offer date relies on the AI.** No rule can confirm that the date the AI took is the letter's own issue date.
 - **The AI can make reading mistakes.** That's why its amounts and quotes are checked against the letter where possible, and why it can't raise red flags on its own.
@@ -557,7 +557,7 @@ These four letters were run through the current checks during testing. Names, ph
   - yellow "Amount read from handwriting/photo – verify against the image";
   - yellow "Salary looks wrong" (an annual CTC of about 12,000 is a monthly-sized amount);
   - yellow "Offer age: 235 days";
-  - info "Company not found online";
+  - yellow "Company not found online";
   - the handwritten blanks are **not** flagged as edits, because handwriting in the blanks of a printed form is normal.
 - **Verdict: MANUAL REVIEW, about 53–64/100.** Read the CTC on the original and ask HR whether it is monthly or annual.
 

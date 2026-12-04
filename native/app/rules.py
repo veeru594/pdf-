@@ -218,14 +218,17 @@ def _online_reasoning(dns: DnsResult, company_online: CompanyOnlineResult,
     """
     parts = []
     if dns.dns_valid:
-        parts.append("The letter's web address exists")
+        parts.append(f"The letter's web address ({dns.domain}) exists")
     elif dns.domain:
         parts.append(f"The letter's web address ({dns.domain}) could not be found")
     else:
         parts.append("The letter gives no company web address")
 
     if company_online.found:
-        parts.append(f"The company was found online ({company_online.note})")
+        parts.append(f"The company was found online: {company_online.note}")
+    elif company_online.possible_site:
+        parts.append(f"Possible company website: {company_online.possible_site}. It shows the same name, "
+                     "but check that it is the same company. No points are given for it")
     else:
         parts.append("We couldn't confirm the company online. Small companies are often missing")
 

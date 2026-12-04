@@ -197,6 +197,7 @@ class CompanyOnlineResult(BaseModel):
     # could NOT actually check. Distinct from found=False with checked=True,
     # which means we searched and genuinely found no presence.
     checked: bool = True
+    possible_site: str = ""   # letter prints no website, but this one carries the company's name: shown, never scored
     contact: dict = {}   # stage_c: checker.verify_contacts() — official site vs the letter's contacts
 
 
